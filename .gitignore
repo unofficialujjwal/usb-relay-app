@@ -1,0 +1,36 @@
+# Runtime identities, logs, and generated artifacts
+/data/
+/logs/
+/temp/
+/artifacts/
+/build/
+/app/
+/drivers/
+/tools/
+/dependencies/nuget/
+**/bin/
+**/obj/
+/installer/*.exe
+/installer/*.exe.sha256
+/research/client-package/
+/research/client-source/
+/research/host-source/
+/research/usbip-win2/
+/research/usbipd-win/
+/dependencies/*.exe
+/dependencies/*.msi
+/dependencies/*.zip
+
+# Local backups and sensitive runtime material
+/app-ready-binary-backup/
+/host-return-binary-backup/
+*.before-r13-fix
+*.audit-timing-backup
+*.dpapi
+*.pfx
+*.p12
+*.pem
+*.key
+.env
+.env.*
+*.log

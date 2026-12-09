@@ -1,0 +1,99 @@
+{
+  "schema": 1,
+  "verifiedAt": "2026-12-07T16:53:35.7872072Z",
+  "packages": [
+    {
+      "name": "usbipd-win_5.3.0_x64.msi",
+      "bytes": 4501504,
+      "source": "https://github.com/dorssel/usbipd-win/releases/download/v5.3.0/usbipd-win_5.3.0_x64.msi",
+      "sha256": "1C984914AEC944DE19B64EFF232421439629699F8138E3DDC29301175BC6D938",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=\"Open Source Developer, Frans van Dorsselaer\", O=Open Source Developer, L=Sassenheim, S=Zuid-Holland, C=NL",
+      "issuer": "CN=Certum Code Signing 2021 CA, O=Asseco Data Systems S.A., C=PL"
+    },
+    {
+      "name": "usbip-win2-v.0.9.8.1-source.zip",
+      "bytes": 3897695,
+      "source": "https://github.com/vadimgrn/usbip-win2/archive/refs/tags/v.0.9.8.1.zip",
+      "sha256": "39FDC6D115E77897C042994DDF8B5843AD5BCC77469A786EBF41688949C8FE4B",
+      "authenticodeStatus": "UnknownError",
+      "signer": null,
+      "issuer": null
+    },
+    {
+      "name": "USBip-0.9.8.1-x64.exe",
+      "bytes": 26083632,
+      "source": "https://github.com/vadimgrn/usbip-win2/releases/download/v.0.9.8.1/USBip-0.9.8.1-x64.exe",
+      "sha256": "38CAD6D4432B52D5BB9409D9AD03B72FDFFC4ADA4CD3A48FBECA1A2752A8518A",
+      "authenticodeStatus": "Valid",
+      "signer": "E=itsec@scheibling.se, CN=Cloudyne Systems (Scheibling Consulting AB), O=Cloudyne Systems (Scheibling Consulting AB), STREET=Fyrislundsgatan 29 a, L=Uppsala, S=Uppsala, C=SE, OID.1.3.6.1.4.1.311.60.2.1.3=SE, SERIALNUMBER=559171-6567, OID.2.5.4.15=Private Organization",
+      "issuer": "CN=GlobalSign GCC R45 EV CodeSigning CA 2020, O=GlobalSign nv-sa, C=BE"
+    },
+    {
+      "name": "usbipd-win-v5.3.0-source.zip",
+      "bytes": 1348815,
+      "source": "https://github.com/dorssel/usbipd-win/archive/refs/tags/v5.3.0.zip",
+      "sha256": "BA590C5F73A209683E8285A6FE6FF852F696BD433893CD6081E6D4223C893DA4",
+      "authenticodeStatus": "UnknownError",
+      "signer": null,
+      "issuer": null
+    }
+  ],
+  "drivers": [
+    {
+      "name": "VBoxUSB.cat",
+      "sha256": "021ADDB8C696FB291A93B3E398CF1F7D3F9D9A4E7CF669360D3D7E1F00C08299",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+      "issuer": "CN=Microsoft Windows Third Party Component CA 2014, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+    },
+    {
+      "name": "VBoxUSB.sys",
+      "sha256": "06CEE818949D6DCE18E6EC291B8AC521A5F0C168C792BE8EACD7A8AE99D8FDF9",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=\"Oracle America, Inc.\", O=\"Oracle America, Inc.\", L=Redwood City, S=California, C=US",
+      "issuer": "CN=DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1, O=\"DigiCert, Inc.\", C=US"
+    },
+    {
+      "name": "VBoxUSBMon.sys",
+      "sha256": "FFCAD560AC7714460248631AA17238F4D2AD9FD5AED87531B93DAB410D23FD87",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=\"Oracle America, Inc.\", O=\"Oracle America, Inc.\", L=Redwood City, S=California, C=US",
+      "issuer": "CN=DigiCert Trusted G4 Code Signing RSA4096 SHA384 2021 CA1, O=\"DigiCert, Inc.\", C=US"
+    },
+    {
+      "name": "usbip2_filter.cat",
+      "sha256": "F259D60BDB5AD9D7A976418BFC9156B788DFCEC9B67C8D05D036EB03FB18FFE1",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+      "issuer": "CN=Microsoft Windows Third Party Component CA 2012, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+    },
+    {
+      "name": "usbip2_filter.sys",
+      "sha256": "B93A5FC3C23D56F9B49634742374E32F269E53F764CAA2D5FCB43E3259F7ECED",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+      "issuer": "CN=Microsoft Windows Third Party Component CA 2012, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+    },
+    {
+      "name": "usbip2_ude.cat",
+      "sha256": "84DD6CC5985857ADF1514A9EE202210FF3EE1384C9BE40FD49D6810E23E25F3A",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+      "issuer": "CN=Microsoft Windows Third Party Component CA 2012, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+    },
+    {
+      "name": "usbip2_ude.sys",
+      "sha256": "ABD4FC43DCE40E027E4ACC884CBFE92433E026206F6565C5EE5284A39441169A",
+      "authenticodeStatus": "Valid",
+      "signer": "CN=Microsoft Windows Hardware Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US",
+      "issuer": "CN=Microsoft Windows Third Party Component CA 2012, O=Microsoft Corporation, L=Redmond, S=Washington, C=US"
+    }
+  ],
+  "compiler": {
+    "name": "Inno Setup",
+    "version": "6.4.3",
+    "source": "https://api.nuget.org/v3-flatcontainer/tools.innosetup/6.4.3/tools.innosetup.6.4.3.nupkg",
+    "sha256": "9D67A2B1155CA5BC825475CEB907AA357C5FEB42E474CFD5347EDDEEF5AD92A5"
+  }
+}

@@ -1,0 +1,25 @@
+UU USB Redirector 0.1.0 - engineering preview
+
+This build uses genuine USB/IP kernel drivers. Real Android passthrough between two Windows PCs has not yet been verified for this application. This is not a production-approved release.
+
+Install this application on both x64 Windows 11 PCs. Radmin VPN must already be installed, and both PCs must be in the same Radmin network. Radmin VPN is free but proprietary and is not redistributed by this installer.
+
+The installer includes the .NET runtime and original signed USB/IP installers; USB/IP components are installed from the offline bundle. Android platform-tools and Google USB Driver are downloaded directly from Google after license acceptance; Internet access is required. An administrator must approve Windows elevation to install the kernel drivers and firewall rules. It never disables Secure Boot, Memory Integrity, driver signature enforcement, or Windows security. Restart Windows after installation if driver activation requires it.
+
+Default files:
+  C:\Program Files\UU USB Redirector\app           application and bundled offline installers
+  C:\Program Files\UU USB Redirector\drivers       independently installed USB/IP prerequisites
+  C:\Program Files\UU USB Redirector\logs          prerequisite installation logs
+
+Installation protects the product directory, app binaries and bundled driver folders with administrator/System write access and standard-user read/execute access. Existing source/build folders retain their previous permissions. Runtime data and logs remain writable. Creating new files directly in the protected product root after installation requires elevation. Installation through filesystem junctions or symbolic links is refused.
+
+The host authorizes each shared USB device. Select the receiver, share the USB device, and accept the invitation on the receiver. Manual pairing remains available; treat the code like a password. Automatic invitations are intended for trusted Radmin networks. Raw unauthenticated USB/IP TCP port 3240 is blocked from remote hosts by Windows Defender Firewall. Authenticated application traffic uses TCP 39421 and discovery uses UDP 39422 on Radmin addresses in 26.0.0.0/8 only.
+
+Uninstall removes the application and its TCP/UDP allow rules. For safety it retains the port 3240 block and the separate signed driver packages. Remove USBip and usbipd-win through Windows Settings > Apps > Installed apps when no longer needed. After removing usbipd-win, an administrator may remove the residual rule with:
+  Remove-NetFirewallRule -Name UUUsbRedirector-BlockRawUsbIp
+
+Do not run flashing, unlocking, partition-writing or reboot commands during initial validation. First confirm native Windows Device Manager enumeration, adb devices, fastboot devices, Android mode changes, reconnection and fault recovery on non-critical test hardware.
+
+This application's installer is not Authenticode signed. The original third-party driver installers retain their valid publisher signatures, which are checked before execution. Optional Android setup installs the signed Google USB Driver revision 13 and platform-tools, puts usb_driver in the original installing user Documents folder, and adds the protected platform-tools folder to machine PATH. Open a new terminal after installation. Some OEMs require their own signed ADB/bootloader drivers; Google driver is not universal. No unsigned drivers are forced.
+
+Host-only PCs can skip Android components; receiving Android devices may require compatible signed drivers. The USB/IP engine installation remains mandatory.

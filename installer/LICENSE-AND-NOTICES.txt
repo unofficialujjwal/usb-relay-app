@@ -1,0 +1,35 @@
+UU USB Redirector - third-party notices
+
+UU USB Redirector invokes independent USB/IP host and client executables. Their original installers, source archives, and license texts are included in the dependencies directory. No upstream binaries or signed kernel packages have been modified.
+
+usbipd-win 5.3.0
+Copyright Frans van Dorsselaer and contributors
+License: GNU General Public License version 3 only
+Project: https://github.com/dorssel/usbipd-win
+Release: https://github.com/dorssel/usbipd-win/releases/tag/v5.3.0
+Corresponding application source: usbipd-win-v5.3.0-source.zip
+Full license: usbipd-win-COPYING.md
+The original package contains Oracle VirtualBox 7.2.2 USB drivers under GPLv3. Oracle's corresponding source code and original offer are available at https://download.virtualbox.org/virtualbox/7.2.2/ . The original Drivers/README.md and per-file notices are in the included upstream source archive. This redistribution is noncommercial and passes on that upstream source offer.
+
+usbip-win2 0.9.8.1
+Copyright (c) 2021-2026 Vadym Hrynchyshyn and contributors
+License: BSD 2-Clause; see usbip-win2-LICENSE.txt for the full terms and disclaimer
+Project: https://github.com/vadimgrn/usbip-win2
+Release: https://github.com/vadimgrn/usbip-win2/releases/tag/v.0.9.8.1
+Source: usbip-win2-v.0.9.8.1-source.zip
+Driver signing is supported by the Open Source Code Signing Initiative.
+
+.NET 10 runtime
+Copyright Microsoft and .NET contributors
+License: MIT and the third-party notices distributed in the .NET publish output
+Project: https://github.com/dotnet/runtime
+
+Installer created with Inno Setup 6.4.3
+Copyright (C) 1997-2025 Jordan Russell
+Portions Copyright (C) 2000-2025 Martijn Laan
+https://jrsoftware.org/
+This version permits use for any purpose, including commercial applications. The full license is included with the portable compiler in the source project tools directory.
+
+Radmin VPN is a separate proprietary product by Famatech and is not bundled. No affiliation or endorsement by Famatech, Microsoft, Oracle, Android, Google or the USB/IP projects is implied.
+
+Android SDK components are obtained directly from Google at installation after license acceptance. See https://developer.android.com/tools/releases/platform-tools/ and https://developer.android.com/studio/run/win-usb.

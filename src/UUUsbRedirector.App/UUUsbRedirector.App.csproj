@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AssemblyName>UUUsbRedirector</AssemblyName>
+    <RootNamespace>UUUsbRedirector.App</RootNamespace>
+    <Version>0.1.0</Version>
+    <AssemblyVersion>0.1.0.0</AssemblyVersion>
+    <FileVersion>0.1.0.0</FileVersion>
+    <Product>USB Relay</Product>
+    <Description>USB Relay - USB without boundaries.</Description>
+    <ApplicationIcon>Resources\app.ico</ApplicationIcon>
+    <Authors>Unofficial Ujjwal</Authors>
+    <Company>Unofficial Ujjwal</Company>
+    <Copyright>Unofficial Ujjwal</Copyright>
+    <AssemblyTitle>USB Relay</AssemblyTitle>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- WPF's stylus/touch (WISP/pointer) stack can lose a button-up from touchpads or injected input and then
+         ignore every later mouse click until restart. Plain mouse messages are reliable; Windows still
+         promotes touch and touchpad input to mouse. -->
+    <RuntimeHostConfigurationOption Include="Switch.System.Windows.Input.Stylus.DisableStylusAndTouchSupport" Value="true" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UUUsbRedirector.Core\UUUsbRedirector.Core.csproj" />
+    <Resource Include="Resources\app.ico" />
+    <Resource Include="Resources\UnofficialUjjwalLogo.png" />
+    <Resource Include="Resources\relay-logo.png" />
+  </ItemGroup>
+</Project>
