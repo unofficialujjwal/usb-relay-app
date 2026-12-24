@@ -22,7 +22,7 @@ USB Relay shares an explicitly authorized physical USB device from one Windows P
 
 - Host and receiver modes, peer discovery, invitation countdown and manual pairing.
 - TLS-protected transport with certificate pinning and per-device authorization.
-- Pipelined network transport: 480-byte frames and a default send window of 40.
+- Pipelined network transport: 480-byte frames, with a 256-frame streaming window negotiated when both PCs run a current build (40 with older builds).
 - Automatic reconnect and Android mode-change handling, with a 150-second receiver grace period.
 - Receiver-side automatic driver repair for compatible imported Android interfaces with Device Manager code 28.
 - Optional Google USB Driver r13 and Android platform-tools; host-only PCs may skip Android setup.
@@ -132,7 +132,7 @@ Run from the project root:
 .\scripts\build.ps1
 ```
 
-This restores NuGet dependencies, publishes the self-contained Windows x64 application and compiles the installer.
+This runs the automated tests (`-SkipTests` to skip), restores NuGet dependencies, publishes the self-contained Windows x64 application and compiles the installer.
 
 Outputs:
 
@@ -162,11 +162,14 @@ installer/                    Inno Setup recipe and documentation
 dependencies/                 package manifest and license notices
 research/                     upstream engine research
 TESTING.md                    hardware qualification plan
+HANDOFF.md                    current state, audit findings and evidence (read first)
 ```
 
 ## Verification status
 
 The archived December 9 build recorded **26/26 automated tests passing**, including TLS authorization, transport pipelining, invitation clock-skew handling and temporary device reboot recovery. The simulated 100 ms RTT transport test moved 128 KiB in about one second; this is not an actual flashing benchmark.
+
+The current source passes **36/36**, including eight simulated two-PC sessions. The archived installer predates these fixes; see [HANDOFF.md](HANDOFF.md).
 
 Full two-PC hardware qualification remains pending, including repeated ADB/Fastboot operations, automatic missing-driver repair, mode switching, long-running transfers and third-party firewall compatibility. See [TESTING.md](TESTING.md). This is an engineering preview, not a production-qualified flashing tool.
 

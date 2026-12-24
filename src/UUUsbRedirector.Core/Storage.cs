@@ -8,7 +8,7 @@ namespace UUUsbRedirector.Core;
 internal static class Storage
 {
     public static string Root { get; } = FindRoot();
-    private static string UserDirectory => System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName;
+    private static string UserDirectory => !OperatingSystem.IsWindows() ? Environment.UserName : System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value ?? Environment.UserName;
     public static string Data { get; } = Make(Path.Combine("data", UserDirectory));
     public static string Logs { get; } = Make(Path.Combine("logs", UserDirectory));
     private static string FindRoot()
@@ -41,10 +41,18 @@ internal static class Storage
         var path = Path.Combine(Data, "identity.dpapi");
         if (File.Exists(path))
         {
-            var saved = JsonSerializer.Deserialize<Identity>(Dpapi.Transform(File.ReadAllBytes(path), false))
-                ?? throw new CryptographicException("Cannot read the application identity.");
-            return (X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(saved.Pfx), null,
-                X509KeyStorageFlags.UserKeySet), saved.Token);
+            try
+            {
+                var saved = JsonSerializer.Deserialize<Identity>(Dpapi.Transform(File.ReadAllBytes(path), false))
+                    ?? throw new CryptographicException("Cannot read the application identity.");
+                var certificate = X509CertificateLoader.LoadPkcs12(Convert.FromBase64String(saved.Pfx), null, X509KeyStorageFlags.UserKeySet);
+                if (certificate.NotAfter > DateTime.Now.AddDays(30)) return (certificate, saved.Token);
+                certificate.Dispose(); // Nearly expired. Invitations and codes carry the new pin automatically.
+            }
+            catch (Exception ex) when (ex is CryptographicException or System.ComponentModel.Win32Exception or JsonException or FormatException or ArgumentNullException) { }
+            // A Windows password reset or a copied profile makes DPAPI data unreadable. The application must still
+            // start: keep the old file for inspection and create a new identity. No long-term trust depends on it.
+            File.Move(path, path + ".old", true);
         }
         using var key = RSA.Create(3072);
         var request = new CertificateRequest("CN=UU USB Redirector", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -60,6 +68,22 @@ internal static class Storage
         // Windows Schannel requires a CNG/CSP key handle; an ephemeral PKCS#12 import cannot serve TLS.
         // Omitting PersistKeySet lets Windows remove the temporary user key when the certificate is disposed.
         return (X509CertificateLoader.LoadPkcs12(pfx, null, X509KeyStorageFlags.UserKeySet), token);
+    }
+    // Bindings survive a crash or power loss. Remember the ones this app created so the next start can remove them.
+    private static string BindingsFile => Path.Combine(Data, "session-bindings.json");
+    public static string[] LoadBindings()
+    {
+        try
+        {
+            return File.Exists(BindingsFile)
+                ? (JsonSerializer.Deserialize<string[]>(File.ReadAllText(BindingsFile)) ?? []).Where(g => Guid.TryParse(g, out _)).ToArray() : [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return []; }
+    }
+    public static void SaveBindings(IEnumerable<string> guids)
+    {
+        try { File.WriteAllText(BindingsFile, JsonSerializer.Serialize(guids.ToArray())); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
     private sealed record Identity(string Pfx, string Token);
 }

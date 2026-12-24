@@ -19,9 +19,13 @@ Status: engineering preview; real two-PC USB/IP validation pending.
 | Mode change | Explicitly authorized physical-port follow reconnects correctly; no unrelated port imported | Pending |
 | Revoke/detach | Receiver device disappears and local host access returns | Pending |
 | VPN interruption and recovery | No stale virtual device or unauthorized reconnection | Pending |
+| Independent devices | With two devices attached, stopping one does not interrupt the other | Pending |
+| Host crash recovery | After ending the host process, the next start returns the device to local use | Pending |
 | Stability | 30-minute idle session and repeated read-only probes complete without errors | Pending |
 
 Do not flash, erase, unlock or write any partitions during these tests. A pass requires actual receiver-side PnP and command output, not just UI status. Record Windows builds, engine versions, device model and mode, timings, errors, and diagnostic logs. Never record pairing secrets. A successful software test or installer build is not a hardware pass.
 
 ## Software checks
+Current source: 36/36 on 2026-12-24 with simulated VPN addresses and a fake USB engine; see HANDOFF.md. Earlier record:
+
 Codex recorded 15/15 core checks passing (logs/core-test-results.txt), including real TLS on local Radmin interface. Installer SHA-256 was independently rechecked against the generated digest during handoff. No hardware was detected at handoff.

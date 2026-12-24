@@ -38,10 +38,10 @@
      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
       <TextBlock Text="{Binding Description}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"></TextBlock>
       <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="#A4AAB7" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-      <StackPanel Orientation="Horizontal" Margin="0,3,0,0" Visibility="{Binding HasExtra, Converter={StaticResource BoolVis}}">
+      <DockPanel Margin="0,3,0,0" Visibility="{Binding HasExtra, Converter={StaticResource BoolVis}}">
        <TextBlock FontSize="11" Visibility="{Binding HasSignal, Converter={StaticResource BoolVis}}" Margin="0,0,6,0" VerticalAlignment="Center" FontFamily="Segoe UI Symbol"><Run Text="{Binding SignalOn, Mode=OneWay}" Foreground="{Binding SignalForeground}"/><Run Text="{Binding SignalOff, Mode=OneWay}" Foreground="#33FFFFFF"/></TextBlock>
-       <TextBlock Text="{Binding Extra}" FontSize="11" Foreground="#8E97A6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-      </StackPanel>
+       <TextBlock Text="{Binding Extra}" ToolTip="{Binding Extra}" FontSize="11" Foreground="#8E97A6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      </DockPanel>
      </StackPanel>
      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
       <Border CornerRadius="9" Padding="8,3" Margin="0,0,8,0" Background="{Binding BadgeBackground}" VerticalAlignment="Center">
@@ -51,16 +51,17 @@
      </StackPanel>
      <Grid Grid.Row="1" Grid.ColumnSpan="3" Height="2" Margin="0,8,0,0" ClipToBounds="True" Visibility="{Binding Busy, Converter={StaticResource BoolVis}}">
       <Border Background="#14FFFFFF" CornerRadius="1"/>
-      <Border Width="90" HorizontalAlignment="Left" CornerRadius="1">
+      <Border x:Name="BusyBar" Width="90" HorizontalAlignment="Left" CornerRadius="1">
        <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00539BF5" Offset="0"/><GradientStop Color="#CC7DB6FF" Offset=".5"/><GradientStop Color="#00539BF5" Offset="1"/></LinearGradientBrush></Border.Background>
        <Border.RenderTransform><TranslateTransform X="-90"/></Border.RenderTransform>
-       <Border.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard><Storyboard RepeatBehavior="Forever">
-        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-90" To="520" Duration="0:0:1.3"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-       </Storyboard></BeginStoryboard></EventTrigger></Border.Triggers>
       </Border>
      </Grid>
     </Grid>
    </Border>
+   <DataTemplate.Triggers>
+    <!-- Runs only while the bar is visible; an endless animation on a collapsed element still keeps the render thread busy. -->
+    <DataTrigger Binding="{Binding Busy}" Value="True"><DataTrigger.EnterActions><BeginStoryboard x:Name="BusyClock"><Storyboard RepeatBehavior="Forever"><DoubleAnimation Storyboard.TargetName="BusyBar" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-90" To="520" Duration="0:0:1.3"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></DataTrigger.EnterActions><DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="BusyClock"/></DataTrigger.ExitActions></DataTrigger>
+   </DataTemplate.Triggers>
   </DataTemplate>
   <DataTemplate x:Key="RemoteDeviceTemplate">
    <Border Style="{StaticResource GlassDeviceRow}" MouseEnter="DeviceRowEnter" MouseLeave="DeviceRowLeave" Padding="9,9" Margin="0,0,3,0" Opacity="0">
@@ -77,10 +78,10 @@
      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
       <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="FontSize" Value="14"/><Style.Triggers><DataTrigger Binding="{Binding Active}" Value="True"><Setter Property="FontSize" Value="15.5"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
       <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="#A4AAB7" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-      <StackPanel Orientation="Horizontal" Margin="0,3,0,0" Visibility="{Binding HasExtra, Converter={StaticResource BoolVis}}">
+      <DockPanel Margin="0,3,0,0" Visibility="{Binding HasExtra, Converter={StaticResource BoolVis}}">
        <TextBlock FontSize="11" Visibility="{Binding HasSignal, Converter={StaticResource BoolVis}}" Margin="0,0,6,0" VerticalAlignment="Center" FontFamily="Segoe UI Symbol"><Run Text="{Binding SignalOn, Mode=OneWay}" Foreground="{Binding SignalForeground}"/><Run Text="{Binding SignalOff, Mode=OneWay}" Foreground="#33FFFFFF"/></TextBlock>
-       <TextBlock Text="{Binding Extra}" FontSize="11" Foreground="#8E97A6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-      </StackPanel>
+       <TextBlock Text="{Binding Extra}" ToolTip="{Binding Extra}" FontSize="11" Foreground="#8E97A6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      </DockPanel>
      </StackPanel>
      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
       <Border CornerRadius="9" Padding="8,3" Margin="0,0,8,0" Background="{Binding BadgeBackground}" VerticalAlignment="Center">
@@ -90,16 +91,17 @@
      </StackPanel>
      <Grid Grid.Row="1" Grid.ColumnSpan="3" Height="2" Margin="0,8,0,0" ClipToBounds="True" Visibility="{Binding Busy, Converter={StaticResource BoolVis}}">
       <Border Background="#14FFFFFF" CornerRadius="1"/>
-      <Border Width="90" HorizontalAlignment="Left" CornerRadius="1">
+      <Border x:Name="BusyBar" Width="90" HorizontalAlignment="Left" CornerRadius="1">
        <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00539BF5" Offset="0"/><GradientStop Color="#CC7DB6FF" Offset=".5"/><GradientStop Color="#00539BF5" Offset="1"/></LinearGradientBrush></Border.Background>
        <Border.RenderTransform><TranslateTransform X="-90"/></Border.RenderTransform>
-       <Border.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard><Storyboard RepeatBehavior="Forever">
-        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-90" To="520" Duration="0:0:1.3"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-       </Storyboard></BeginStoryboard></EventTrigger></Border.Triggers>
       </Border>
      </Grid>
     </Grid>
    </Border>
+   <DataTemplate.Triggers>
+    <!-- Runs only while the bar is visible; an endless animation on a collapsed element still keeps the render thread busy. -->
+    <DataTrigger Binding="{Binding Busy}" Value="True"><DataTrigger.EnterActions><BeginStoryboard x:Name="BusyClock"><Storyboard RepeatBehavior="Forever"><DoubleAnimation Storyboard.TargetName="BusyBar" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-90" To="520" Duration="0:0:1.3"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></DataTrigger.EnterActions><DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="BusyClock"/></DataTrigger.ExitActions></DataTrigger>
+   </DataTemplate.Triggers>
   </DataTemplate>
   <Style x:Key="SegmentTab" TargetType="TabItem">
    <Setter Property="Foreground" Value="#B6BECC"/><Setter Property="Padding" Value="16,7"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
@@ -201,7 +203,7 @@
      <Border Grid.Column="2" Background="Transparent" Padding="16,14,12,10">
       <Grid>
        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-       <StackPanel Margin="2,0,2,10"><DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding LocalRows.Count, StringFormat={}{0} devices}" Style="{StaticResource SmallText}"/><TextBlock Text="USB devices" FontSize="16" FontWeight="SemiBold"/></DockPanel><TextBlock x:Name="ShareHint" Text="Select a receiver, then share a device" FontSize="11" Foreground="#B8C1CF" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+       <StackPanel Margin="2,0,2,10"><DockPanel><TextBlock DockPanel.Dock="Right" ><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource SmallText}"><Setter Property="Text" Value="{Binding LocalRows.Count, StringFormat={}{0} devices}"/><Style.Triggers><DataTrigger Binding="{Binding LocalRows.Count}" Value="1"><Setter Property="Text" Value="1 device"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock><TextBlock Text="USB devices" FontSize="16" FontWeight="SemiBold"/></DockPanel><TextBlock x:Name="ShareHint" Text="Select a receiver, then share a device" FontSize="11" Foreground="#B8C1CF" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
        <Grid Grid.Row="1">
         <ScrollViewer x:Name="UsbScroll" Style="{StaticResource SlimScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="None" CanContentScroll="False">
          <ItemsControl ItemsSource="{Binding LocalRows}" ItemTemplate="{StaticResource LocalDeviceTemplate}"/>
@@ -253,13 +255,10 @@
              <Border.RenderTransform><ScaleTransform ScaleX="{Binding Remaining}"/></Border.RenderTransform>
              <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#7DB6FF"/><Style.Triggers><DataTrigger Binding="{Binding Expiring}" Value="True"><Setter Property="Background" Value="#F0A848"/></DataTrigger><DataTrigger Binding="{Binding Accepting}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
             </Border>
-            <Border Width="110" HorizontalAlignment="Left" CornerRadius="1.5">
+            <Border x:Name="AcceptBar" Width="110" HorizontalAlignment="Left" CornerRadius="1.5">
              <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Accepting}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
              <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00539BF5" Offset="0"/><GradientStop Color="#FF8CC2FF" Offset=".5"/><GradientStop Color="#00539BF5" Offset="1"/></LinearGradientBrush></Border.Background>
              <Border.RenderTransform><TranslateTransform X="-110"/></Border.RenderTransform>
-             <Border.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard><Storyboard RepeatBehavior="Forever">
-              <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-110" To="520" Duration="0:0:1.2"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-             </Storyboard></BeginStoryboard></EventTrigger></Border.Triggers>
             </Border>
            </Grid>
            <DockPanel>
@@ -273,6 +272,10 @@
            </DockPanel>
           </StackPanel>
          </Border>
+   <DataTemplate.Triggers>
+    <!-- Runs only while the bar is visible; an endless animation on a collapsed element still keeps the render thread busy. -->
+    <DataTrigger Binding="{Binding Accepting}" Value="True"><DataTrigger.EnterActions><BeginStoryboard x:Name="AcceptClock"><Storyboard RepeatBehavior="Forever"><DoubleAnimation Storyboard.TargetName="AcceptBar" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-110" To="520" Duration="0:0:1.2"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></DataTrigger.EnterActions><DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="AcceptClock"/></DataTrigger.ExitActions></DataTrigger>
+   </DataTemplate.Triggers>
         </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
        </StackPanel>
       </Border>

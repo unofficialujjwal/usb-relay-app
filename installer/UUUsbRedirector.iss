@@ -73,6 +73,11 @@ Filename: "{app}\UUUsbRedirector.exe"; Description: "Open USB Relay"; Flags: now
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\scripts\Remove-AppConfiguration.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveUUUsbRedirectorConfiguration"
 
+[UninstallDelete]
+; Downloaded by Install-AndroidTools.ps1 after setup, so the uninstaller does not know these files.
+Type: filesandordirs; Name: "{app}\platform-tools"
+Type: filesandordirs; Name: "{app}\android"
+
 [Code]
 var
   DriverRestartRequired: Boolean;

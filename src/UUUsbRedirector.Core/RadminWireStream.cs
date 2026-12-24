@@ -8,20 +8,23 @@ namespace UUUsbRedirector.Core;
 // Both peers must use this wire version. Never fall back to plaintext/raw TLS.
 // Wire version 1: small frames (Radmin path safety) are pipelined inside one
 // write, up to SendWindow unacknowledged frames, instead of one frame per RTT.
-// A write still returns only after every one of its frames is acknowledged.
+// By default a write returns only after every one of its frames is acknowledged, so a
+// control message is known to be delivered before the connection is closed.
+// EnableStreaming (bulk USB sessions, both peers opted in) returns once the frames are
+// inside the window; FlushAsync then waits for the outstanding acknowledgements.
 internal sealed class RadminWireStream : Stream
 {
     private const int HeaderSize = 10;
     internal const byte WireVersion = 1;
     internal const int PayloadSize = 480; // Conservative cross-network command transport.
-    internal const int ReceiveWindow = 64; // Frames a peer may have unacknowledged towards us.
-    internal static int SendWindow { get; } = ResolveSendWindow();
-    private static int ResolveSendWindow()
-    {
-        // UU_WIRE_WINDOW=1 restores the previous stop-and-wait behaviour for path diagnosis.
-        var configured = Environment.GetEnvironmentVariable("UU_WIRE_WINDOW");
-        return int.TryParse(configured, out var value) ? Math.Clamp(value, 1, ReceiveWindow) : 40;
-    }
+    internal const int ReceiveWindow = 256; // Frames a peer may have unacknowledged towards us.
+    private const int LegacyReceiveWindow = 64; // Fixed limit of builds that do not advertise a window.
+    // UU_WIRE_WINDOW fixes the window and disables streaming; 1 restores stop-and-wait for path diagnosis.
+    private static readonly int? ConfiguredWindow =
+        int.TryParse(Environment.GetEnvironmentVariable("UU_WIRE_WINDOW"), out var value) ? Math.Clamp(value, 1, LegacyReceiveWindow) : null;
+    internal static int SendWindow { get; } = ConfiguredWindow ?? 40;
+    private volatile int _window = SendWindow;
+    private volatile bool _streaming;
     private readonly Stream _network;
     private readonly TimeSpan _ackTimeout;
     private readonly CancellationTokenSource _stop = new();
@@ -46,7 +49,16 @@ internal sealed class RadminWireStream : Stream
     private Exception? _failure;
     private sealed record ReceivedFrame(byte[] Bytes, Task CreditReady);
 
-    public RadminWireStream(Stream network, TimeSpan? ackTimeout = null) { _network = network; _ackTimeout = ackTimeout ?? TimeSpan.FromSeconds(15); _reader = ReceiveAsync(); }
+    public RadminWireStream(Stream network, TimeSpan? ackTimeout = null) { _network = network; _ackTimeout = ackTimeout ?? TimeSpan.FromSeconds(30);
+        // Never capture the caller's SynchronizationContext: on the WPF thread every USB frame would queue behind UI work.
+        _reader = Task.Run(ReceiveAsync); }
+    /// <summary>Use the receive window the peer advertised inside TLS. Zero means an older peer: keep the original behaviour.</summary>
+    internal void EnableStreaming(int peerWindow)
+    {
+        if (peerWindow < 1 || ConfiguredWindow is not null) return;
+        _window = Math.Min(peerWindow, ReceiveWindow);
+        _streaming = true;
+    }
     private async Task SendFrameAsync(byte type, uint sequence, ReadOnlyMemory<byte> payload, CancellationToken token)
     {
         var frame = new byte[HeaderSize + payload.Length];
@@ -105,7 +117,7 @@ internal sealed class RadminWireStream : Stream
         {
             _failure = failure ?? new EndOfStreamException("The transport peer closed the connection.");
             _received.Writer.TryComplete(failure);
-            lock (_ackLock) _ackProgress.TrySetException(_failure);
+            lock (_ackLock) { _ackProgress.TrySetException(_failure); _ = _ackProgress.Task.Exception; }
         }
     }
     private async Task AcknowledgeAsync(uint sequence, TaskCompletionSource creditReady, Task previous)
@@ -134,7 +146,7 @@ internal sealed class RadminWireStream : Stream
             while (true)
             {
                 // Fill the window with this write's remaining frames.
-                while (!buffer.IsEmpty && Volatile.Read(ref _inFlight) < SendWindow)
+                while (!buffer.IsEmpty && Volatile.Read(ref _inFlight) < _window)
                 {
                     if (_failure is { } failure) throw new IOException("Transport closed.", failure);
                     var count = Math.Min(buffer.Length, PayloadSize);
@@ -143,16 +155,8 @@ internal sealed class RadminWireStream : Stream
                     _sendSequence = unchecked(_sendSequence + 1);
                     buffer = buffer[count..];
                 }
-                Task progress;
-                lock (_ackLock)
-                {
-                    if (_inFlight == 0 && buffer.IsEmpty) break;
-                    progress = _ackProgress.Task;
-                }
-                if (_failure is { } closed) throw new IOException("Transport closed.", closed);
-                try { await progress.WaitAsync(_ackTimeout, linked.Token); }
-                catch (TimeoutException ex) { throw new IOException("Radmin frame acknowledgement timed out; reconnect required.", ex); }
-                catch (Exception ex) when (ex is not OperationCanceledException and not IOException) { throw new IOException("Transport closed.", ex); }
+                if (buffer.IsEmpty && _streaming) break;
+                if (!await WaitForAckAsync(finished: buffer.IsEmpty, linked.Token)) break;
             }
         }
         catch
@@ -162,6 +166,23 @@ internal sealed class RadminWireStream : Stream
             throw;
         }
         finally { _write.Release(); }
+    }
+    // Returns false when nothing is outstanding and the caller has nothing left to send.
+    private async Task<bool> WaitForAckAsync(bool finished, CancellationToken token)
+    {
+        Task progress;
+        lock (_ackLock)
+        {
+            if (_inFlight == 0 && finished) return false;
+            // An ACK may have opened the window between the caller's check and this lock.
+            if (!finished && _inFlight < _window) return true;
+            progress = _ackProgress.Task;
+        }
+        if (_failure is { } closed) throw new IOException("Transport closed.", closed);
+        try { await progress.WaitAsync(_ackTimeout, token); }
+        catch (TimeoutException ex) { throw new IOException("Radmin frame acknowledgement timed out; reconnect required.", ex); }
+        catch (Exception ex) when (ex is not OperationCanceledException and not IOException) { throw new IOException("Transport closed.", ex); }
+        return true;
     }
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
     {
@@ -193,7 +214,12 @@ internal sealed class RadminWireStream : Stream
     public override int Read(byte[] buffer, int offset, int count) => ReadAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
     public override void Write(byte[] buffer, int offset, int count) => WriteAsync(buffer.AsMemory(offset, count)).AsTask().GetAwaiter().GetResult();
     public override void Flush() { }
-    public override Task FlushAsync(CancellationToken token) => Task.CompletedTask;
+    public override async Task FlushAsync(CancellationToken token)
+    {
+        if (!_streaming) return; // Every completed write is already acknowledged.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(token, _stop.Token);
+        while (await WaitForAckAsync(finished: true, linked.Token)) { }
+    }
     public override bool CanRead => _disposed == 0;
     public override bool CanWrite => _disposed == 0;
     public override bool CanSeek => false;

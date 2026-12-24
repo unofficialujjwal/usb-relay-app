@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([switch]$SkipPublish)
+param([switch]$SkipPublish, [switch]$SkipTests)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $buildRoot = Join-Path $root 'build'
@@ -15,6 +15,11 @@ $project = Join-Path $root 'src\UUUsbRedirector.App\UUUsbRedirector.App.csproj'
 $compiler = Join-Path $root 'tools\InnoSetup\tools\ISCC.exe'
 Start-Transcript -LiteralPath (Join-Path $logRoot ('build-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')) -Force | Out-Null
 try {
+    if (-not $SkipTests) {
+        # Close USB Relay first: the TLS tests need TCP 39421 when Radmin VPN is connected.
+        & dotnet run --project (Join-Path $root 'tests\UUUsbRedirector.Tests\UUUsbRedirector.Tests.csproj') --configuration Release
+        if ($LASTEXITCODE -ne 0) { throw "Automated tests failed with exit code $LASTEXITCODE" }
+    }
     if (-not $SkipPublish) {
         & dotnet restore $project --runtime win-x64
         if ($LASTEXITCODE -ne 0) { throw "Restore failed with exit code $LASTEXITCODE" }

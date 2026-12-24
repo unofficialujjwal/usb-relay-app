@@ -72,15 +72,21 @@ try{
     if($rc -eq 3010){$reboot=$true}elseif($rc -ne 0){throw "Google USB driver installation failed (exit $rc)."}
     New-Item -ItemType Directory -Path $driver,$tools -Force|Out-Null
     Copy-Item -Path (Join-Path $newDriver '*') -Destination $driver -Recurse -Force
+    # A server started from this folder locks adb.exe and its DLLs. Other Android installations are left alone.
+    Get-Process -Name adb,fastboot -ErrorAction SilentlyContinue|Where-Object{$_.Path -and $_.Path.StartsWith($tools+'\',[StringComparison]::OrdinalIgnoreCase)}|ForEach-Object{Stop-Process -InputObject $_ -Force;$null=$_.WaitForExit(5000)}
     Copy-Item -Path (Join-Path $newTools '*') -Destination $tools -Recurse -Force
     Assert-Driver $driver;Assert-Tools $tools
     & (Join-Path $tools 'adb.exe') version
     if($LASTEXITCODE -ne 0){throw 'ADB executable validation failed.'}
     & (Join-Path $tools 'fastboot.exe') --version
     if($LASTEXITCODE -ne 0){throw 'Fastboot executable validation failed.'}
-    $path=[Environment]::GetEnvironmentVariable('Path','Machine')
-    $entries=@($path -split ';'|Where-Object {$_.TrimEnd('\') -ine $tools.TrimEnd('\') -and $_})
-    [Environment]::SetEnvironmentVariable('Path',($tools+';'+($entries -join ';')),'Machine')
+    # Edit the raw value: reading it expanded would permanently replace entries such as %SystemRoot% with literals.
+    $key=[Microsoft.Win32.Registry]::LocalMachine.OpenSubKey('SYSTEM\CurrentControlSet\Control\Session Manager\Environment',$true)
+    try{
+        $path=[string]$key.GetValue('Path','',[Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $entries=@($path -split ';'|Where-Object{$_ -and $_.TrimEnd('\') -ine $tools.TrimEnd('\')})
+        $key.SetValue('Path',($tools+';'+($entries -join ';')),[Microsoft.Win32.RegistryValueKind]::ExpandString)
+    }finally{$key.Dispose()}
     Write-Output 'ADB and Fastboot installed; machine PATH configured. Open a new terminal after setup.'
 }catch{Write-Error $_ -ErrorAction Continue;exit 1}
 finally{if(Test-Path -LiteralPath $stage){Remove-Item -LiteralPath $stage -Recurse -Force};Stop-Transcript|Out-Null}
