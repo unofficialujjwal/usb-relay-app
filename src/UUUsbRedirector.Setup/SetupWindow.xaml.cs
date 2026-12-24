@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
@@ -32,6 +33,7 @@ public partial class SetupWindow : Window
     private readonly int _engineMessage = RegisterWindowMessage("UUUsbRedirector.Setup.Progress");
     private readonly string? _installed;
     private readonly string _version;
+    private readonly string[]? _unattended; // Command line of a /SILENT run.
     private readonly List<Step> _steps = new();
     private string _location;
     private Page _page = Page.Ready;
@@ -39,9 +41,10 @@ public partial class SetupWindow : Window
 
     public int ExitCode { get; private set; } = 2; // Same as Inno Setup: cancelled before installing.
 
-    public SetupWindow()
+    public SetupWindow(string[]? unattended = null)
     {
         InitializeComponent();
+        _unattended = unattended;
         _version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         var defaultLocation = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "UU USB Redirector", "app");
         _location = defaultLocation;
@@ -69,9 +72,22 @@ public partial class SetupWindow : Window
         ShowLocation();
         SourceInitialized += (_, _) => InitializeNative();
         Activated += (_, _) => { if (_page == Page.Ready) RunningText.Visibility = IsAppRunning() ? Visibility.Visible : Visibility.Collapsed; };
-        Loaded += (_, _) => PrimaryAction.Focus();
+        if (_unattended is null) Loaded += (_, _) => PrimaryAction.Focus();
+        else
+        {
+            if (Argument("DIR") is { Length: > 0 } folder) _location = folder;
+            ShowActivated = false; // Nobody clicked, so do not take the keyboard from what the user is doing.
+            ResetProgress(Argument("ANDROID") == "1");
+            Show(Page.Working);
+            Loaded += async (_, _) => await InstallAsync();
+        }
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _page == Page.Notes) { Show(Page.Ready); e.Handled = true; } };
     }
+
+    private bool HasSwitch(string name) => _unattended!.Contains("/" + name, StringComparer.OrdinalIgnoreCase);
+
+    private string? Argument(string name) => _unattended!
+        .LastOrDefault(a => a.StartsWith("/" + name + "=", StringComparison.OrdinalIgnoreCase))?.Substring(name.Length + 2).Trim('"');
 
     private static bool HasDesktopShortcut()
     {
@@ -101,8 +117,9 @@ public partial class SetupWindow : Window
         NotesButton.Visibility = work ? Visibility.Collapsed : Visibility.Visible;
         NotesButton.Content = page == Page.Notes ? "Back" : "License and notes";
         AgreeText.Visibility = page == Page.Ready ? Visibility.Visible : Visibility.Collapsed;
-        PrimaryAction.Visibility = page is Page.Working or Page.Notes ? Visibility.Collapsed : Visibility.Visible;
-        SecondaryButton.Visibility = page is Page.Done or Page.RestartNeeded or Page.Failed ? Visibility.Visible : Visibility.Collapsed;
+        var closesItself = _unattended is not null && page != Page.RestartNeeded;
+        PrimaryAction.Visibility = closesItself || page is Page.Working or Page.Notes ? Visibility.Collapsed : Visibility.Visible;
+        SecondaryButton.Visibility = !closesItself && page is Page.Done or Page.RestartNeeded or Page.Failed ? Visibility.Visible : Visibility.Collapsed;
         CloseButton.IsEnabled = page != Page.Working;
         CloseButton.Opacity = page == Page.Working ? .35 : 1;
         (SecondaryButton.Content, PrimaryAction.Content) = page switch
@@ -198,15 +215,21 @@ public partial class SetupWindow : Window
 
     private async Task InstallAsync()
     {
-        var android = AndroidSwitch.IsChecked == true;
+        var android = _unattended is null ? AndroidSwitch.IsChecked == true : Argument("ANDROID") == "1";
         var arguments = new List<string>
         {
             "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/RESTARTEXITCODE=" + RestartNeeded,
-            "/NOTIFY=" + new WindowInteropHelper(this).Handle.ToInt64(),
+            "/NOTIFY=" + new WindowInteropHelper(this).Handle.ToInt64()
+        };
+        if (_unattended is null) arguments.AddRange(new[]
+        {
             "/DIR=" + _location,
             "/TASKS=" + (DesktopSwitch.IsChecked == true ? "desktopicon" : ""),
             "/ANDROID=" + (android ? "1" : "0")
-        };
+        });
+        // Everything else the script asked for, such as /DIR, /TASKS, /ANDROID and /LOG, applies unchanged.
+        else arguments.AddRange(_unattended.Where(a => !new[] { "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART" }.Contains(a, StringComparer.OrdinalIgnoreCase)
+            && !a.StartsWith("/RESTARTEXITCODE=", StringComparison.OrdinalIgnoreCase) && !a.StartsWith("/NOTIFY=", StringComparison.OrdinalIgnoreCase)));
         _phase = _failedPhase = _failedCode = 0;
         ResetProgress(android);
         Show(Page.Working);
@@ -223,6 +246,7 @@ public partial class SetupWindow : Window
         {
             // The package never started: the administrator prompt was declined.
             ExitCode = 2;
+            if (_unattended is not null) { ShowFailure("Permission was not given, so nothing was installed."); ExitCode = 2; return; }
             Show(Page.Ready);
             ReadyError.Text = "Permission was not given, so nothing was installed.";
             ReadyError.Visibility = Visibility.Visible;
@@ -340,8 +364,21 @@ public partial class SetupWindow : Window
         WorkText.Text = restart ? "Everything is installed. Windows must restart once to load the USB drivers."
             : "Install it on the other PC too, in the same Radmin VPN network.";
         if (_failedPhase == PhaseDocuments) WorkText.Text += "\nThe Android driver is installed; only its spare copy in Documents could not be updated.";
+        if (_unattended is not null && restart)
+        {
+            // As Inno Setup documents it: /NORESTART never asks, and only /RESTARTEXITCODE changes the exit code.
+            ExitCode = int.TryParse(Argument("RESTARTEXITCODE"), out var code) ? code : 0;
+            restart = !HasSwitch("NORESTART");
+        }
         Show(restart ? Page.RestartNeeded : Page.Done);
-        Activate();
+        if (_unattended is null) Activate();
+        else if (!restart) CloseAfter(3);
+    }
+
+    private async void CloseAfter(int seconds)
+    {
+        await Task.Delay(TimeSpan.FromSeconds(seconds));
+        Close();
     }
 
     internal void ShowFailure(string reason)
@@ -351,7 +388,8 @@ public partial class SetupWindow : Window
         WorkTitle.Text = "Setup could not finish";
         WorkText.Text = reason;
         Show(Page.Failed);
-        Activate();
+        if (_unattended is null) Activate();
+        else CloseAfter(8);
     }
 
     private void ShowResult(string color, string mark)

@@ -41,8 +41,8 @@ try {
     # The setup window carries the package compiled above.
     & dotnet build $setupProject --configuration Release --output (Join-Path $buildRoot 'setup') ('-p:EnginePath=' + (Join-Path $buildRoot 'engine\USB-Relay-Package.exe'))
     if ($LASTEXITCODE -ne 0) { throw "Setup window build failed with exit code $LASTEXITCODE" }
-    $installer = Join-Path $root 'installer\USB-Relay-0.2.2-x64-Setup.exe'
-    Copy-Item -LiteralPath (Join-Path $buildRoot 'setup\USB-Relay-0.2.2-x64-Setup.exe') -Destination $installer -Force
+    $installer = Join-Path $root 'installer\USB-Relay-0.2.3-x64-Setup.exe'
+    Copy-Item -LiteralPath (Join-Path $buildRoot 'setup\USB-Relay-0.2.3-x64-Setup.exe') -Destination $installer -Force
     $digest = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
     Set-Content -LiteralPath ($installer + '.sha256') -Value ($digest + '  ' + (Split-Path -Leaf $installer)) -Encoding ASCII
     Write-Output "Installer ready: $installer"

@@ -7,12 +7,12 @@
   Plug a phone into one PC and use it on another, over Radmin VPN.</p>
 
   <p>
-    <a href="https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.2/USB-Relay-0.2.2-x64-Setup.exe"><img src="docs/images/download.svg" alt="Download USB Relay 0.2.2 for Windows" width="304"></a>
+    <a href="https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.3/USB-Relay-0.2.3-x64-Setup.exe"><img src="docs/images/download.svg" alt="Download USB Relay 0.2.3 for Windows" width="304"></a>
   </p>
 
   <p>
-    <a href="https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.2">Release notes</a> ·
-    <a href="https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.2/USB-Relay-0.2.2-x64-Setup.exe.sha256">SHA-256</a> ·
+    <a href="https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.3">Release notes</a> ·
+    <a href="https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.3/USB-Relay-0.2.3-x64-Setup.exe.sha256">SHA-256</a> ·
     <a href="installer/INSTALL-NOTES.txt">Installation notes</a> ·
     <a href="TESTING.md">Hardware tests</a>
   </p>
@@ -53,7 +53,7 @@ USB Relay shares one USB device that you choose from one Windows PC to another. 
 
 You need two Windows 11 x64 PCs, each with [Radmin VPN](https://www.radmin-vpn.com/) and joined to the same trusted network. Install the same USB Relay version on both.
 
-1. **[Download USB Relay 0.2.2](https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.2/USB-Relay-0.2.2-x64-Setup.exe)** and run it. Approve the administrator prompt.
+1. **[Download USB Relay 0.2.3](https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.3/USB-Relay-0.2.3-x64-Setup.exe)** and run it. Approve the administrator prompt.
 2. The installer is not code-signed, so SmartScreen may warn you. Check the [SHA-256](#verify-the-download) first, then choose **More info → Run anyway**.
 3. On the PC that will **receive** a phone, turn on **Android tools** (ADB, Fastboot and the Google USB driver). This needs internet access and accepts Google's license. A PC that only shares can skip it.
 4. Select **Install** (or **Update**), and restart Windows if setup asks for it.
@@ -95,15 +95,15 @@ You need two Windows 11 x64 PCs, each with [Radmin VPN](https://www.radmin-vpn.c
 ## Verify the download
 
 ```powershell
-Get-FileHash .\USB-Relay-0.2.2-x64-Setup.exe -Algorithm SHA256
+Get-FileHash .\USB-Relay-0.2.3-x64-Setup.exe -Algorithm SHA256
 ```
 
-The result must match the published [SHA-256 file](https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.2/USB-Relay-0.2.2-x64-Setup.exe.sha256).
+The result must match the published [SHA-256 file](https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.3/USB-Relay-0.2.3-x64-Setup.exe.sha256).
 
 With GitHub CLI you can download both files at once:
 
 ```powershell
-gh release download v0.2.2 --repo unofficialujjwal/usb-relay --pattern "USB-Relay-0.2.2-x64-Setup.exe*"
+gh release download v0.2.3 --repo unofficialujjwal/usb-relay --pattern "USB-Relay-0.2.3-x64-Setup.exe*"
 ```
 
 ## How it works
@@ -169,8 +169,8 @@ Outputs:
 
 ```text
 build/publish/
-installer/USB-Relay-0.2.2-x64-Setup.exe
-installer/USB-Relay-0.2.2-x64-Setup.exe.sha256
+installer/USB-Relay-0.2.3-x64-Setup.exe
+installer/USB-Relay-0.2.3-x64-Setup.exe.sha256
 logs/
 ```
 
@@ -208,7 +208,7 @@ gh repo clone unofficialujjwal/usb-relay "D:\UU USB Redirector"
 Set-Location "D:\UU USB Redirector"
 ```
 
-For the source of a released version, check out its tag, for example `git checkout v0.2.2`. Older installers stay on the [releases page](https://github.com/unofficialujjwal/usb-relay/releases).
+For the source of a released version, check out its tag, for example `git checkout v0.2.3`. Older installers stay on the [releases page](https://github.com/unofficialujjwal/usb-relay/releases).
 
 Installers belong in releases, not in Git. Never commit identities, pairing codes, credentials, personal logs or build caches. Keep an independent backup as well.
 

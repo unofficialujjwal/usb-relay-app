@@ -2,7 +2,7 @@
 
 **Rule:** read this file before touching the project, and answer questions about project state from it (and the code), never from memory. Every change must update it: section 4 (what changed and why), section 5 (evidence), section 6 (what is still open), section 8 (log).
 
-Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.2
+Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.3 (not released yet)
 
 ## 1. What it is
 
@@ -120,7 +120,8 @@ Requested by the owner: the hide-to-tray button looked like a driver installer, 
 - **Installer:** `USB-Relay-x.y.z-x64-Setup.exe` is now a small WPF window on .NET Framework 4.8, which is part of Windows 11. It embeds the Inno Setup package, runs it with `/VERYSILENT` and shows its progress. Files, drivers, upgrade and uninstall are still done by Inno Setup and the same scripts, with the same AppId.
 - The window runs without administrator rights; the package asks for them. This keeps "copy usb_driver to Documents" working for the signed-in user.
 - The package reports phase, progress and failure through a registered window message (`/NOTIFY=<hwnd>`). The numbers are defined in both the `.iss` and `SetupWindow.xaml.cs`; change them together. `/ANDROID=1` selects the Android tools.
-- `/SILENT` and `/VERYSILENT` go straight to the package without the window.
+- **0.2.3:** `/SILENT` shows the setup window, installs without a click, and closes 3 s after success or 8 s after a failure. It passes the caller's other switches to the package. If a restart is needed it asks, unless `/NORESTART` is given. Exit codes for scripts stay as they were: 0, 20 + phase, and the `/RESTARTEXITCODE` value (default 0) when a restart is needed. `/VERYSILENT` goes straight to the package and shows nothing; so does `/SILENT` without a desktop session.
+  Root cause: before 0.2.3 `/SILENT` skipped the window, and Inno Setup then showed its own plain progress window. The owner saw it on STRIX.
 - **Fixed:** a failed driver or Android step ended a silent install with exit code 0 and a dialog. It now returns 20 + phase (23 drivers, 24 Android) without a dialog. "Restart needed" reaches the window as exit code 3010.
 - The uninstaller still has the standard Inno Setup look.
 
@@ -151,6 +152,7 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | Setup assistant under Wine, simulated states | Nothing installed, damaged, partly installed and ready render correctly; license dialog opens; clicking Radmin Install gives the expected status. The real check code runs without errors. A real browser and real installs were not tested |
 | Setup window under Wine, real package, PowerShell replaced by a stub | Install with and without Android tools, update, driver failure (exit 23), folder failure, retry, and restart needed (3010) all show the right screen; temporary files removed |
 | App with the shared theme under Wine | Share, Receive and Settings render as before, with the new tray button |
+| 0.2.3 `/SILENT` under Wine, real package, PowerShell stubbed | Success with Android and `/LOG` (0), driver failure (23), `/RESTARTEXITCODE=77` with `/NORESTART` (77), custom `/DIR` with a space, and restart question all work in the new window; `/VERYSILENT` shows no window; temporary files removed; installing by click still works. Not run on Windows yet |
 | Close without VPN | Before: stuck after 20 s. After: closes |
 | PowerShell scripts | Syntax parsed. Driver, Android and Documents scripts also ran on LOQ, see the next rows |
 | 0.2.2 on LOQ (Windows 11), first build `a125f37` | Upgrade from 0.2.1 by the owner: app, drivers and Android tools installed; copy to Documents failed (section 4c) |
@@ -173,14 +175,16 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 
 ## 7. Next steps
 
-1. Both Windows PCs (LOQ, STRIX) have 0.2.2. Share a non-critical phone from STRIX and receive it on LOQ.
-2. Try the setup assistant on a PC without Radmin VPN and drivers.
-3. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
+1. After the owner approves: build 0.2.3 on Windows, test `/SILENT` as an upgrade, publish `v0.2.3`, then merge its pull request, because the README already links to it.
+2. Both Windows PCs (LOQ, STRIX) have 0.2.2. Share a non-critical phone from STRIX and receive it on LOQ.
+3. Try the setup assistant on a PC without Radmin VPN and drivers.
+4. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
 
 Never commit identities, pairing codes, logs or downloaded binaries. Do not merge or release without the owner's approval.
 
 ## 8. Change log
 
+- **2026-12-24** — Version 0.2.3: `/SILENT` uses the setup window in the app's design (section 4c). The app itself is unchanged.
 - **2026-12-24** — 0.2.2 installed on STRIX as an upgrade from 0.2.1 (section 5). Documentation only.
 - **2026-12-24** — `v0.2.2` published from `21197d0` and PR 6 merged with the owner's approval. The uploaded installer was downloaded again and its SHA-256 `388D261B…9AC5` matched. Documentation only.
 - **2026-12-24** — Repeat installations made clean, and OneDrive Documents folders accepted, after the owner's first 0.2.2 run on LOQ failed at the Documents copy (section 4c). Verified by a reinstall on LOQ (section 5).
