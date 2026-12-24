@@ -7,7 +7,7 @@
   Plug a phone into one PC and use it on another, over Radmin VPN.</p>
 
   <p>
-    <a href="https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.1/USB-Relay-0.2.1-x64-Setup.exe"><img src="https://img.shields.io/badge/Download_for_Windows-0.2.1-2F7DE1?style=for-the-badge" alt="Download USB Relay 0.2.1 for Windows"></a>
+    <a href="https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.1/USB-Relay-0.2.1-x64-Setup.exe"><img src="docs/images/download.svg" alt="Download USB Relay 0.2.1 for Windows" width="280"></a>
   </p>
 
   <p>
