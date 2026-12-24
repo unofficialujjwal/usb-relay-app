@@ -7,7 +7,7 @@
 
   Windows USB redirection over Radmin VPN · By **Unofficial Ujjwal**
 
-  [Download installer](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.0) · [Installation notes](installer/INSTALL-NOTES.txt) · [Hardware tests](TESTING.md)
+  [Download installer](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.1) · [Installation notes](installer/INSTALL-NOTES.txt) · [Hardware tests](TESTING.md)
 
   Windows 11 x64 · C# / .NET 10 · WPF · Private engineering preview
 </div>
@@ -33,7 +33,7 @@ USB Relay shares an explicitly authorized physical USB device from one Windows P
 ## Installation and usage
 
 1. Install Radmin VPN separately on two Windows 11 x64 PCs and join the same trusted network.
-2. Download the same USB Relay installer from the private [0.2.0 release](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.0).
+2. Download the same USB Relay installer from the private [0.2.1 release](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.1).
 3. Install on both PCs, approving administrator elevation. The installer includes the .NET runtime and original signed USB/IP installers.
 4. On the receiver, enable optional Android setup if necessary. Internet access and Google license acceptance are required for these downloads. Host-only PCs may skip this option.
 5. Restart Windows if setup requests it.
@@ -95,7 +95,7 @@ Set-Location "D:\UU USB Redirector"
 For the exact source of a released installer, check out its tag in a fresh clone:
 
 ```powershell
-git checkout v0.2.0
+git checkout v0.2.1
 ```
 
 ### Recover the compiled installer directly
@@ -103,12 +103,12 @@ git checkout v0.2.0
 No compilation is needed. The hash must match the `.sha256` file from the same release.
 
 ```powershell
-gh release download v0.2.0 --repo unofficialujjwal/usb-relay --pattern "USB-Relay-0.2.0-x64-Setup.exe*"
-Get-FileHash .\USB-Relay-0.2.0-x64-Setup.exe -Algorithm SHA256
-Get-Content .\USB-Relay-0.2.0-x64-Setup.exe.sha256
+gh release download v0.2.1 --repo unofficialujjwal/usb-relay --pattern "USB-Relay-0.2.1-x64-Setup.exe*"
+Get-FileHash .\USB-Relay-0.2.1-x64-Setup.exe -Algorithm SHA256
+Get-Content .\USB-Relay-0.2.1-x64-Setup.exe.sha256
 ```
 
-The earlier build stays available as `v0.1.0-20261209` (SHA-256 `80712C5A923A4F4B7C6B303FBC4DFB7A5E66AFD1257CD1257A08BE502D56D362`). It does not contain the 0.2.0 fixes.
+The earlier build stays available as `v0.1.0-20261209` (SHA-256 `80712C5A923A4F4B7C6B303FBC4DFB7A5E66AFD1257CD1257A08BE502D56D362`). It does not contain the later fixes. Do not use `v0.2.0` to upgrade an older installation: its driver step fails. Use 0.2.1.
 
 The USB Relay installer itself is not Authenticode signed; the bundled original driver installers are signed.
 
@@ -133,8 +133,8 @@ Outputs:
 
 ```text
 build/publish/
-installer/USB-Relay-0.2.0-x64-Setup.exe
-installer/USB-Relay-0.2.0-x64-Setup.exe.sha256
+installer/USB-Relay-0.2.1-x64-Setup.exe
+installer/USB-Relay-0.2.1-x64-Setup.exe.sha256
 logs/
 ```
 
