@@ -18,22 +18,25 @@ function Assert-Tools([string]$dir){
         if(!(Test-Path -LiteralPath (Join-Path $dir $f) -PathType Leaf)){throw "Platform-tools missing $f"}
     }
 }
+# OneDrive marks its ordinary files and folders as reparse points too. Only real links are a risk here.
+function Test-Link($item){[bool]($item.LinkType -in @('SymbolicLink','Junction'))}
 if($Mode -eq 'ValidateLocal'){Assert-Driver $LocalDriver;Assert-Tools $LocalTools;Write-Output 'Verified local revision 13 driver and platform-tools structure; no installation performed.';exit 0}
 $driver=Join-Path $AppDirectory 'android\usb_driver'
 $tools=Join-Path $AppDirectory 'platform-tools'
 if($Mode -eq 'CopyDocuments'){
+  try{
     Assert-Driver $driver
     $docs=[Environment]::GetFolderPath('MyDocuments')
     if(!$docs){throw 'Could not resolve the installing user Documents folder.'}
     $dest=Join-Path $docs 'usb_driver'
     if(Test-Path -LiteralPath $dest){
-        if((Get-Item -LiteralPath $dest -Force).Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Documents usb_driver is a reparse point; refusing to overwrite.'}
+        if(Test-Link (Get-Item -LiteralPath $dest -Force)){throw 'Documents usb_driver is a link; refusing to overwrite.'}
         $existing=Get-ChildItem -LiteralPath $dest -Recurse -Force
-        if(@($existing|Where-Object {$_.Attributes -band [IO.FileAttributes]::ReparsePoint}).Count){throw 'Existing usb_driver contains links; refusing to overwrite.'}
+        if(@($existing|Where-Object {Test-Link $_}).Count){throw 'Existing usb_driver contains links; refusing to overwrite.'}
         $same=$true
         foreach($f in Get-ChildItem -LiteralPath $driver -Recurse -File){
             $target=Join-Path $dest $f.FullName.Substring($driver.Length+1)
-            if(!(Test-Path -LiteralPath $target -PathType Leaf) -or (Get-FileHash -LiteralPath $target).Hash -ne (Get-FileHash -LiteralPath $f.FullName).Hash){$same=$false;break}
+            if(!(Test-Path -LiteralPath $target -PathType Leaf) -or (Get-FileHash -LiteralPath $target -ErrorAction SilentlyContinue).Hash -ne (Get-FileHash -LiteralPath $f.FullName).Hash){$same=$false;break}
         }
         if($same){exit 0}
         $backup=Join-Path $docs ('usb_driver-backup-'+(Get-Date -Format yyyyMMdd-HHmmss))
@@ -42,6 +45,13 @@ if($Mode -eq 'CopyDocuments'){
     Copy-Item -LiteralPath $driver -Destination $dest -Recurse
     Assert-Driver $dest
     exit 0
+  }catch{
+    # Runs hidden, as the signed-in user. Users may write to the logs folder.
+    $log=Join-Path (Split-Path -Parent $AppDirectory) ('logs\android-documents-'+(Get-Date -Format yyyyMMdd-HHmmss)+'.log')
+    Set-Content -LiteralPath $log -Value ($_|Out-String) -ErrorAction SilentlyContinue
+    Write-Error $_ -ErrorAction Continue
+    exit 1
+  }
 }
 $principal=[Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
 if(!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)){throw 'Administrator required.'}
@@ -59,7 +69,18 @@ try{
     )
     foreach($item in $downloads){
         $zip=Join-Path $stage $item.Name
-        Invoke-WebRequest -UseBasicParsing -Uri $item.Url -OutFile $zip -TimeoutSec 180
+        for($try=1;;$try++){
+            try{Invoke-WebRequest -UseBasicParsing -Uri $item.Url -OutFile $zip -TimeoutSec 180;break}
+            catch{
+                if($try -lt 3){Start-Sleep -Seconds 3;continue}
+                # Offline update: what is installed already still works, so keep it.
+                $installed=$false
+                try{Assert-Driver $driver;Assert-Tools $tools;$installed=$true}catch{}
+                if(!$installed){throw}
+                Write-Warning "Google could not be reached ($($_.Exception.Message)). Keeping the installed Android tools."
+                exit 0
+            }
+        }
         if((Get-Item -LiteralPath $zip).Length -gt 150MB){throw 'Unexpected package size.'}
         Expand-Archive -LiteralPath $zip -DestinationPath (Join-Path $stage $item.Folder)
     }

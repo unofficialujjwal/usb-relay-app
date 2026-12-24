@@ -2,7 +2,7 @@
 
 **Rule:** read this file before touching the project, and answer questions about project state from it (and the code), never from memory. Every change must update it: section 4 (what changed and why), section 5 (evidence), section 6 (what is still open), section 8 (log).
 
-Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.1, release tag `v0.2.1`
+Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.2
 
 ## 1. What it is
 
@@ -26,6 +26,8 @@ phone → usbipd-win 5.3.0 (TCP 3240, loopback) → SecureHost ══ TLS + pinn
 | `…/SetupCheck.cs` | Read-only check of Radmin VPN, USB/IP drivers, ADB/Fastboot, Android driver |
 | `src/UUUsbRedirector.App/` | WPF UI. `SetupExperience.cs` = install buttons and the Drivers and setup list. `RelayExperience.cs` = tray, history, driver probe. `ImportedAndroidRepair.cs` = driver repair, also runs elevated through `--repair-imported-android` |
 | `tests/UUUsbRedirector.Tests/` | Console test program; `Simulation.cs` = two real controllers with a fake USB engine |
+| `…/App/Theme.xaml` | Styles shared by the app and the setup window |
+| `src/UUUsbRedirector.Setup/` | Setup window (section 4c) |
 | `scripts/`, `installer/` | Build, driver setup, Inno Setup recipe |
 
 `RadminMembers.cs` is unused. `scripts/Apply-*-Update.*` refer to preview folders that are not in the repository.
@@ -48,7 +50,7 @@ dotnet tests/UUUsbRedirector.Tests/bin/Release/net10.0-windows/UUUsbRedirector.T
 ip link add RadminVPN type bridge && ip addr add 26.10.0.1/8 dev RadminVPN && ip addr add 26.10.0.2/8 dev RadminVPN && ip link set RadminVPN up
 ```
 
-**Installer without Windows** (used for the 0.2.0 trial build; the released file was built on Windows): in a clean clone, put the four packages from `dependencies/manifest.json` into `dependencies/` and verify their hashes; run the `dotnet publish` line of `build.ps1` with `-p:EnableWindowsTargeting=true`; extract the pinned Inno Setup package and run `ISCC.exe /DProjectRoot=Z:\path\to\clone Z:\path\to\clone\installer\UUUsbRedirector.iss` with 32-bit Wine.
+**Installer without Windows** (used for the 0.2.0 trial build; the released file was built on Windows): in a clean clone, put the four packages from `dependencies/manifest.json` into `dependencies/` and verify their hashes; run the `dotnet publish` line of `build.ps1` with `-p:EnableWindowsTargeting=true`; extract the pinned Inno Setup package and run `ISCC.exe /DProjectRoot=Z:\path\to\clone Z:\path\to\clone\installer\UUUsbRedirector.iss` with 32-bit Wine. The package lands in `build/engine/`; then run `dotnet build src/UUUsbRedirector.Setup -c Release -p:EnginePath=<that file>`. The setup window itself runs under 64-bit Wine with Wine Mono 9.0.
 
 **UI check without Windows:** publish for win-x64 and run under Wine 9 with `env -i`, with fonts named "Segoe UI" and "Arial" registered in the prefix. Wine has no usable CNG, so identity creation fails; work on a scratch copy with `Storage.LoadIdentity` stubbed. **Always start the app after XAML edits:** a clean build does not prove that XAML loads (this caught two crashes on 2026-12-24).
 
@@ -110,6 +112,33 @@ Bugs fixed at the same time:
 | Old and new builds had the same version | 0.2.0, taken from the project file by the app. Also set in the `.iss`, `build.ps1` and `app.manifest` when raising it |
 | Invisible duplicate status row in the main window | Removed |
 
+## 4c. Setup window and version 0.2.2 (2026-12-24)
+
+Requested by the owner: the hide-to-tray button looked like a driver installer, and the installer should look like the app.
+
+- **Tray button:** the arrow into a tray (a download symbol) is now a window with a small window in its corner. Behaviour is unchanged.
+- **Installer:** `USB-Relay-x.y.z-x64-Setup.exe` is now a small WPF window on .NET Framework 4.8, which is part of Windows 11. It embeds the Inno Setup package, runs it with `/VERYSILENT` and shows its progress. Files, drivers, upgrade and uninstall are still done by Inno Setup and the same scripts, with the same AppId.
+- The window runs without administrator rights; the package asks for them. This keeps "copy usb_driver to Documents" working for the signed-in user.
+- The package reports phase, progress and failure through a registered window message (`/NOTIFY=<hwnd>`). The numbers are defined in both the `.iss` and `SetupWindow.xaml.cs`; change them together. `/ANDROID=1` selects the Android tools.
+- `/SILENT` and `/VERYSILENT` go straight to the package without the window.
+- **Fixed:** a failed driver or Android step ended a silent install with exit code 0 and a dialog. It now returns 20 + phase (23 drivers, 24 Android) without a dialog. "Restart needed" reaches the window as exit code 3010.
+- The uninstaller still has the standard Inno Setup look.
+
+**Repeat installations** (requested by the owner: always end up current and clean, without breaking drivers):
+
+| Part | Every setup run |
+|---|---|
+| App | Program files from the old version are deleted first (`[InstallDelete]`), then copied new. Settings, pairings, logs and Android tools stay |
+| Sharing driver, usbipd-win | Reinstalled through its own MSI repair. A newer version is kept. If the repair fails but the driver still works, setup continues with a warning in the log |
+| Receiving driver, USBip | Checked: version, files, signatures, services, and exactly one working virtual USB controller. Any problem: removed, then installed again, restart needed |
+| Android tools and driver | Newest platform-tools from Google, preselected when already installed. If Google cannot be reached, a complete existing copy is kept |
+
+**Do not run the USBip installer over an existing USBip.** Its `devnode install` creates another virtual controller every time. Before 0.2.2, `Install-Drivers.ps1` did that when it updated or repaired USBip.
+
+Bug found by the owner's first real run on LOQ: "usb_driver could not be copied to Documents (code 1)". Documents was in OneDrive, which marks ordinary files as reparse points (tag `0x9000e01a`), and the script took them for links. It now refuses only symbolic links and junctions. A failed copy no longer fails setup, because the driver itself is already installed.
+
+- Raise the version in: both project files, both `app.manifest` files, `.iss`, `build.ps1`, `INSTALL-NOTES.txt`, `TESTING.md`, README.
+
 ## 5. Evidence
 
 | Check | Result |
@@ -120,23 +149,30 @@ Bugs fixed at the same time:
 | UI under Wine, stubbed identity and sample data | Share, Receive, Accepting, Settings and the close dialog render |
 | Under Wine: second launch restores from tray; helper exits without a window; startup failure exits 1 | Observed |
 | Setup assistant under Wine, simulated states | Nothing installed, damaged, partly installed and ready render correctly; license dialog opens; clicking Radmin Install gives the expected status. The real check code runs without errors. A real browser and real installs were not tested |
+| Setup window under Wine, real package, PowerShell replaced by a stub | Install with and without Android tools, update, driver failure (exit 23), folder failure, retry, and restart needed (3010) all show the right screen; temporary files removed |
+| App with the shared theme under Wine | Share, Receive and Settings render as before, with the new tray button |
 | Close without VPN | Before: stuck after 20 s. After: closes |
-| PowerShell scripts | Syntax parsed only |
+| PowerShell scripts | Syntax parsed. Driver, Android and Documents scripts also ran on LOQ, see the next rows |
+| 0.2.2 on LOQ (Windows 11), first build `a125f37` | Upgrade from 0.2.1 by the owner: app, drivers and Android tools installed; copy to Documents failed (section 4c) |
+| 0.2.2 on LOQ, build `21197d0`, SHA-256 `388D261B…9AC5` | Reinstalled over the build above with Android tools on: "USB Relay is ready". usbipd-win reinstalled in place, USBip verified and kept, one working virtual controller, four driver services running, platform-tools 37.0.3, Documents copy exits 0 with OneDrive. The app opens and responds. This build was not tested as an upgrade from 0.2.1, and no USB device was shared |
+| 0.2.2 repeat installation under Wine (PowerShell stubbed) | A stale file in the app folder is removed, `platform-tools` stays, every other file matches the build; a failed Documents copy ends on the success page with a note |
 | Released 0.2.1 installer | Built on Windows from `c8876d1`, SHA-256 `1073121E…EFD3D7`, uploaded file verified. Upgraded one Windows 11 PC from 0.2.0: exit 0, driver services running, app window opens. Clean first installation, VPN and USB not tested |
 | Released 0.2.0 installer | Built on Windows with `build.ps1 -SkipTests` from `6a501a9`; pinned packages verified; uploaded file downloaded again and SHA-256 `565A8E92…43A308` matched. Upgrade on a real PC: files updated, driver step failed (change log) |
 | 0.2.0 trial installer under Wine (PowerShell stubbed, so no drivers) | Installs and uninstalls with exit 0; every application file matches the build; nothing left behind |
 
 ## 6. Not verified / still open
 
-- **No real hardware or Windows run of this code.** Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
-- `Install-AndroidTools.ps1` changes were never executed on Windows. The 0.2.0 installer fails its driver step when it upgrades an older version (see the change log). Release `v0.1.0-20261209` remains available and does not contain these fixes.
+- **No USB device has been shared between two real PCs with this code.** Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
+- The 0.2.0 installer fails its driver step when it upgrades an older version (see the change log). Release `v0.1.0-20261209` remains available and does not contain these fixes.
 - Install, Repair and Open buttons have never run on real Windows. Radmin VPN detection uses the uninstall entry and `RvRvpnGui.exe`; confirm both on a real PC.
 - The app installer is not code-signed.
+- LOQ has the UsbDk filter driver. usbipd-win reports it as incompatible and asks for `bind --force`, which the app never uses. Sharing a phone **from** LOQ may fail; receiving is not affected.
+- Not run on real Windows: removing and reinstalling a damaged or outdated USBip, a failing usbipd-win repair, and the offline fallback for Android tools.
 - Installed outside Program Files, or run as a development build, the elevated app may use user-writable data/log folders. Acceptable for a trusted single-user PC.
 
 ## 7. Next steps
 
-1. Install release `v0.2.1` (not `v0.2.0`) on both Windows PCs.
+1. Install release `v0.2.2` on both Windows PCs.
 2. Try the setup assistant on a PC without Radmin VPN and drivers.
 3. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
 
@@ -144,7 +180,10 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
-- **2026-12-24** — README rewritten: direct 0.2.1 download, screenshots, install, use and troubleshooting steps. Screenshots come from a scratch build with sample data under Wine. When releasing, update the version, download links and hash in README.
+- **2026-12-24** — `v0.2.2` published from `21197d0` and PR 6 merged with the owner's approval. The uploaded installer was downloaded again and its SHA-256 `388D261B…9AC5` matched. Documentation only.
+- **2026-12-24** — Repeat installations made clean, and OneDrive Documents folders accepted, after the owner's first 0.2.2 run on LOQ failed at the Documents copy (section 4c). Verified by a reinstall on LOQ (section 5).
+- **2026-12-24** — Version 0.2.2: new tray button, setup window in the app's design, honest exit codes for unattended installs (section 4c). Styles moved from `App.xaml` and `MainWindow.xaml` to `Theme.xaml` without changes. README screenshots renewed.
+- **2026-12-24** — README rewritten: direct 0.2.1 download, screenshots, install, use and troubleshooting steps. Screenshots come from a scratch build with sample data under Wine. When releasing, update the version and download links in README and `docs/images/download.svg` (the hash is only in the `.sha256` file since 0.2.2).
 - **2026-12-24** — 0.2.1 installed on the second PC as an upgrade from 0.1.1: exit 0, driver services running. The app was not opened there, and no USB device was shared yet.
 - **2026-12-24** — PR 3 merged and `v0.2.1` published with the owner's approval, after the upgrade test in section 5. Documentation only.
 - **2026-12-24** — Version 0.2.1: driver setup fix below. `build.ps1` no longer lets the .NET SDK add a localhost certificate and a user PATH entry to the build PC. Release rule: test the installer as an upgrade on a real PC before publishing.

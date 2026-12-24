@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The setup window. .NET Framework 4.8 is part of Windows 11, so it runs on a clean PC without a runtime.
+       It carries the Inno Setup package (EnginePath) and runs it silently. -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>..\UUUsbRedirector.App\Resources\app.ico</ApplicationIcon>
+    <Version>0.2.2</Version>
+    <AssemblyName>USB-Relay-$(Version)-x64-Setup</AssemblyName>
+    <RootNamespace>UUUsbRedirector.Setup</RootNamespace>
+    <AssemblyTitle>USB Relay Setup</AssemblyTitle>
+    <Description>USB Relay Setup</Description>
+    <Product>USB Relay</Product>
+    <Company>Unofficial Ujjwal</Company>
+    <Copyright>Unofficial Ujjwal</Copyright>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+    <DebugType>None</DebugType>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <Page Include="..\UUUsbRedirector.App\Theme.xaml" Link="Theme.xaml" />
+    <Resource Include="..\UUUsbRedirector.App\Resources\relay-logo.png" Link="Resources\relay-logo.png" />
+    <Resource Include="..\UUUsbRedirector.App\Resources\app.ico" Link="Resources\app.ico" />
+    <EmbeddedResource Include="..\..\installer\INSTALL-NOTES.txt" LogicalName="notes" />
+    <EmbeddedResource Include="..\..\installer\LICENSE-AND-NOTICES.txt" LogicalName="licenses" />
+    <EmbeddedResource Include="$(EnginePath)" LogicalName="engine" Condition="'$(EnginePath)' != ''" />
+  </ItemGroup>
+</Project>
