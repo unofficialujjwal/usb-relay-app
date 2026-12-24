@@ -154,7 +154,8 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | Close without VPN | Before: stuck after 20 s. After: closes |
 | PowerShell scripts | Syntax parsed. Driver, Android and Documents scripts also ran on LOQ, see the next rows |
 | 0.2.2 on LOQ (Windows 11), first build `a125f37` | Upgrade from 0.2.1 by the owner: app, drivers and Android tools installed; copy to Documents failed (section 4c) |
-| 0.2.2 on LOQ, build `21197d0`, SHA-256 `388D261B…9AC5` | Reinstalled over the build above with Android tools on: "USB Relay is ready". usbipd-win reinstalled in place, USBip verified and kept, one working virtual controller, four driver services running, platform-tools 37.0.3, Documents copy exits 0 with OneDrive. The app opens and responds. This build was not tested as an upgrade from 0.2.1, and no USB device was shared |
+| 0.2.2 on LOQ, build `21197d0`, SHA-256 `388D261B…9AC5` | Reinstalled over the build above with Android tools on: "USB Relay is ready". usbipd-win reinstalled in place, USBip verified and kept, one working virtual controller, four driver services running, platform-tools 37.0.3, Documents copy exits 0 with OneDrive. The app opens and responds. No USB device was shared |
+| Released 0.2.2 on STRIX (Windows 11), downloaded from the release | Silent upgrade from 0.2.1 with `/ANDROID=1`, app open: setup closed the app, exit 0. usbipd-win reinstalled in place, USBip kept, one working virtual controller, four driver services running, firewall rules present, platform-tools 37.0.3, no Documents error with OneDrive. The app opens and responds. No USB device was shared |
 | 0.2.2 repeat installation under Wine (PowerShell stubbed) | A stale file in the app folder is removed, `platform-tools` stays, every other file matches the build; a failed Documents copy ends on the success page with a note |
 | Released 0.2.1 installer | Built on Windows from `c8876d1`, SHA-256 `1073121E…EFD3D7`, uploaded file verified. Upgraded one Windows 11 PC from 0.2.0: exit 0, driver services running, app window opens. Clean first installation, VPN and USB not tested |
 | Released 0.2.0 installer | Built on Windows with `build.ps1 -SkipTests` from `6a501a9`; pinned packages verified; uploaded file downloaded again and SHA-256 `565A8E92…43A308` matched. Upgrade on a real PC: files updated, driver step failed (change log) |
@@ -172,7 +173,7 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 
 ## 7. Next steps
 
-1. Install release `v0.2.2` on both Windows PCs.
+1. Both Windows PCs (LOQ, STRIX) have 0.2.2. Share a non-critical phone from STRIX and receive it on LOQ.
 2. Try the setup assistant on a PC without Radmin VPN and drivers.
 3. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
 
@@ -180,6 +181,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2026-12-24** — 0.2.2 installed on STRIX as an upgrade from 0.2.1 (section 5). Documentation only.
 - **2026-12-24** — `v0.2.2` published from `21197d0` and PR 6 merged with the owner's approval. The uploaded installer was downloaded again and its SHA-256 `388D261B…9AC5` matched. Documentation only.
 - **2026-12-24** — Repeat installations made clean, and OneDrive Documents folders accepted, after the owner's first 0.2.2 run on LOQ failed at the Documents copy (section 4c). Verified by a reinstall on LOQ (section 5).
 - **2026-12-24** — Version 0.2.2: new tray button, setup window in the app's design, honest exit codes for unattended installs (section 4c). Styles moved from `App.xaml` and `MainWindow.xaml` to `Theme.xaml` without changes. README screenshots renewed.
