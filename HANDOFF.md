@@ -136,6 +136,7 @@ Requested by the owner: the hide-to-tray button looked like a driver installer, 
 **Do not run the USBip installer over an existing USBip.** Its `devnode install` creates another virtual controller every time. Before 0.2.2, `Install-Drivers.ps1` did that when it updated or repaired USBip.
 
 Bug found by the owner's first real run on LOQ: "usb_driver could not be copied to Documents (code 1)". Documents was in OneDrive, which marks ordinary files as reparse points (tag `0x9000e01a`), and the script took them for links. It now refuses only symbolic links and junctions. A failed copy no longer fails setup, because the driver itself is already installed.
+
 - Raise the version in: both project files, both `app.manifest` files, `.iss`, `build.ps1`, `INSTALL-NOTES.txt`, `TESTING.md`, README.
 
 ## 5. Evidence
@@ -151,24 +152,27 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | Setup window under Wine, real package, PowerShell replaced by a stub | Install with and without Android tools, update, driver failure (exit 23), folder failure, retry, and restart needed (3010) all show the right screen; temporary files removed |
 | App with the shared theme under Wine | Share, Receive and Settings render as before, with the new tray button |
 | Close without VPN | Before: stuck after 20 s. After: closes |
-| PowerShell scripts | Syntax parsed only |
+| PowerShell scripts | Syntax parsed. Driver, Android and Documents scripts also ran on LOQ, see the next rows |
+| 0.2.2 on LOQ (Windows 11), first build `a125f37` | Upgrade from 0.2.1 by the owner: app, drivers and Android tools installed; copy to Documents failed (section 4c) |
+| 0.2.2 on LOQ, build `21197d0`, SHA-256 `388D261B…9AC5` | Reinstalled over the build above with Android tools on: "USB Relay is ready". usbipd-win reinstalled in place, USBip verified and kept, one working virtual controller, four driver services running, platform-tools 37.0.3, Documents copy exits 0 with OneDrive. The app opens and responds. This build was not tested as an upgrade from 0.2.1, and no USB device was shared |
+| 0.2.2 repeat installation under Wine (PowerShell stubbed) | A stale file in the app folder is removed, `platform-tools` stays, every other file matches the build; a failed Documents copy ends on the success page with a note |
 | Released 0.2.1 installer | Built on Windows from `c8876d1`, SHA-256 `1073121E…EFD3D7`, uploaded file verified. Upgraded one Windows 11 PC from 0.2.0: exit 0, driver services running, app window opens. Clean first installation, VPN and USB not tested |
 | Released 0.2.0 installer | Built on Windows with `build.ps1 -SkipTests` from `6a501a9`; pinned packages verified; uploaded file downloaded again and SHA-256 `565A8E92…43A308` matched. Upgrade on a real PC: files updated, driver step failed (change log) |
 | 0.2.0 trial installer under Wine (PowerShell stubbed, so no drivers) | Installs and uninstalls with exit 0; every application file matches the build; nothing left behind |
 
 ## 6. Not verified / still open
 
-- **No real hardware or Windows run of this code.** Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
-- `Install-AndroidTools.ps1` changes were never executed on Windows. The 0.2.0 installer fails its driver step when it upgrades an older version (see the change log). Release `v0.1.0-20261209` remains available and does not contain these fixes.
+- **No USB device has been shared between two real PCs with this code.** Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
+- The 0.2.0 installer fails its driver step when it upgrades an older version (see the change log). Release `v0.1.0-20261209` remains available and does not contain these fixes.
 - Install, Repair and Open buttons have never run on real Windows. Radmin VPN detection uses the uninstall entry and `RvRvpnGui.exe`; confirm both on a real PC.
 - The app installer is not code-signed.
 - LOQ has the UsbDk filter driver. usbipd-win reports it as incompatible and asks for `bind --force`, which the app never uses. Sharing a phone **from** LOQ may fail; receiving is not affected.
-- Removing and reinstalling a damaged USBip has not been run on real Windows.
+- Not run on real Windows: removing and reinstalling a damaged or outdated USBip, a failing usbipd-win repair, and the offline fallback for Android tools.
 - Installed outside Program Files, or run as a development build, the elevated app may use user-writable data/log folders. Acceptable for a trusted single-user PC.
 
 ## 7. Next steps
 
-1. Install release `v0.2.1` (not `v0.2.0`) on both Windows PCs.
+1. After the owner approves: publish `v0.2.2` from `21197d0` and merge its pull request, because the README already links to it. Then install it on both Windows PCs.
 2. Try the setup assistant on a PC without Radmin VPN and drivers.
 3. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
 
@@ -176,6 +180,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2026-12-24** — Repeat installations made clean, and OneDrive Documents folders accepted, after the owner's first 0.2.2 run on LOQ failed at the Documents copy (section 4c). Verified by a reinstall on LOQ (section 5).
 - **2026-12-24** — Version 0.2.2: new tray button, setup window in the app's design, honest exit codes for unattended installs (section 4c). Styles moved from `App.xaml` and `MainWindow.xaml` to `Theme.xaml` without changes. README screenshots renewed.
 - **2026-12-24** — README rewritten: direct 0.2.1 download, screenshots, install, use and troubleshooting steps. Screenshots come from a scratch build with sample data under Wine. When releasing, update the version and download links in README and `docs/images/download.svg` (the hash is only in the `.sha256` file since 0.2.2).
 - **2026-12-24** — 0.2.1 installed on the second PC as an upgrade from 0.1.1: exit 0, driver services running. The app was not opened there, and no USB device was shared yet.
