@@ -121,8 +121,21 @@ Requested by the owner: the hide-to-tray button looked like a driver installer, 
 - The window runs without administrator rights; the package asks for them. This keeps "copy usb_driver to Documents" working for the signed-in user.
 - The package reports phase, progress and failure through a registered window message (`/NOTIFY=<hwnd>`). The numbers are defined in both the `.iss` and `SetupWindow.xaml.cs`; change them together. `/ANDROID=1` selects the Android tools.
 - `/SILENT` and `/VERYSILENT` go straight to the package without the window.
-- **Fixed:** a failed driver or Android step ended a silent install with exit code 0 and a dialog. It now returns 20 + phase (23 drivers, 24 Android, 25 Documents) without a dialog. "Restart needed" reaches the window as exit code 3010.
+- **Fixed:** a failed driver or Android step ended a silent install with exit code 0 and a dialog. It now returns 20 + phase (23 drivers, 24 Android) without a dialog. "Restart needed" reaches the window as exit code 3010.
 - The uninstaller still has the standard Inno Setup look.
+
+**Repeat installations** (requested by the owner: always end up current and clean, without breaking drivers):
+
+| Part | Every setup run |
+|---|---|
+| App | Program files from the old version are deleted first (`[InstallDelete]`), then copied new. Settings, pairings, logs and Android tools stay |
+| Sharing driver, usbipd-win | Reinstalled through its own MSI repair. A newer version is kept. If the repair fails but the driver still works, setup continues with a warning in the log |
+| Receiving driver, USBip | Checked: version, files, signatures, services, and exactly one working virtual USB controller. Any problem: removed, then installed again, restart needed |
+| Android tools and driver | Newest platform-tools from Google, preselected when already installed. If Google cannot be reached, a complete existing copy is kept |
+
+**Do not run the USBip installer over an existing USBip.** Its `devnode install` creates another virtual controller every time. Before 0.2.2, `Install-Drivers.ps1` did that when it updated or repaired USBip.
+
+Bug found by the owner's first real run on LOQ: "usb_driver could not be copied to Documents (code 1)". Documents was in OneDrive, which marks ordinary files as reparse points (tag `0x9000e01a`), and the script took them for links. It now refuses only symbolic links and junctions. A failed copy no longer fails setup, because the driver itself is already installed.
 - Raise the version in: both project files, both `app.manifest` files, `.iss`, `build.ps1`, `INSTALL-NOTES.txt`, `TESTING.md`, README.
 
 ## 5. Evidence
@@ -149,6 +162,8 @@ Requested by the owner: the hide-to-tray button looked like a driver installer, 
 - `Install-AndroidTools.ps1` changes were never executed on Windows. The 0.2.0 installer fails its driver step when it upgrades an older version (see the change log). Release `v0.1.0-20261209` remains available and does not contain these fixes.
 - Install, Repair and Open buttons have never run on real Windows. Radmin VPN detection uses the uninstall entry and `RvRvpnGui.exe`; confirm both on a real PC.
 - The app installer is not code-signed.
+- LOQ has the UsbDk filter driver. usbipd-win reports it as incompatible and asks for `bind --force`, which the app never uses. Sharing a phone **from** LOQ may fail; receiving is not affected.
+- Removing and reinstalling a damaged USBip has not been run on real Windows.
 - Installed outside Program Files, or run as a development build, the elevated app may use user-writable data/log folders. Acceptable for a trusted single-user PC.
 
 ## 7. Next steps

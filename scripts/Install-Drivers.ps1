@@ -77,41 +77,75 @@ try {
         return $true
     }
     $hostHealthy = $hostRegistry -and (Test-Path -LiteralPath (Join-Path $hostRegistry.APPLICATIONFOLDER 'usbipd.exe')) -and (Test-Services @('VBoxUSBMon','usbipd'))
-    if ($hostHealthy -and ([version]$hostRegistry.Version -ge [version]'5.3.0')) {
+    if ($hostHealthy -and ([version]$hostRegistry.Version -gt [version]'5.3.0')) {
+        # Never downgrade.
         $hostDirectory = $hostRegistry.APPLICATIONFOLDER
         Write-Output "Using installed usbipd-win $($hostRegistry.Version) in $hostDirectory"
     } else {
         $hostLog = Join-Path $logDirectory 'usbipd-win-install.log'
         $arguments = '/i "' + $hostMsi + '" /qn /norestart APPLICATIONFOLDER="' + $hostDirectory + '" /L*v "' + $hostLog + '"'
         if ($hostRegistry -and ([version]$hostRegistry.Version -eq [version]'5.3.0')) {
-            Write-Output 'usbipd-win is registered but incomplete; repairing it.'
+            # Every setup run renews files, driver and service through the package's own repair. Saved bindings stay.
+            Write-Output 'Reinstalling usbipd-win 5.3.0 in place.'
             $hostDirectory = $hostRegistry.APPLICATIONFOLDER
             $arguments = '/i "' + $hostMsi + '" /qn /norestart REINSTALL=ALL REINSTALLMODE=vamus /L*v "' + $hostLog + '"'
         }
         $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
-        if ($process.ExitCode -notin @(0, 3010, 1641)) { throw "usbipd-win installation failed (exit $($process.ExitCode)). See $hostLog" }
+        if ($process.ExitCode -notin @(0, 3010, 1641)) {
+            # Windows Installer rolls a failed repair back. Do not fail setup over a driver that worked before and still does.
+            $stillHealthy = $hostHealthy -and (Test-Path -LiteralPath (Join-Path $hostDirectory 'usbipd.exe')) -and (Test-Services @('VBoxUSBMon','usbipd'))
+            if (-not $stillHealthy) { throw "usbipd-win installation failed (exit $($process.ExitCode)). See $hostLog" }
+            Write-Warning "usbipd-win could not be reinstalled (exit $($process.ExitCode)); keeping the working installation. See $hostLog"
+        }
         if ($process.ExitCode -in @(3010, 1641)) { $restartRequired = $true }
     }
     Get-NetFirewallRule -DisplayName 'usbipd' -ErrorAction SilentlyContinue | Disable-NetFirewallRule
 
     $clientUninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{199505b0-b93d-4521-a8c7-897818e0205a}_is1'
     $clientRegistry = Get-ItemProperty -LiteralPath $clientUninstallKey -ErrorAction SilentlyContinue
-    if ($clientRegistry -and -not (Test-ProtectedFolder $clientRegistry.InstallLocation)) {
-        Write-Output "USBip is installed in an unprotected folder ($($clientRegistry.InstallLocation)); reinstalling it into $clientDirectory"
+    # The USBip installer adds a new virtual USB controller each time it runs. Running it over an existing
+    # installation leaves two, so remove the old installation first, and do that only when it is needed.
+    function Get-UsbipController {
+        @(Get-PnpDevice -InstanceId 'ROOT\*' -ErrorAction SilentlyContinue | Where-Object { $_.HardwareID -contains 'ROOT\USBIP_WIN2\UDE' })
+    }
+    function Get-ClientProblem($Registry) {
+        if (-not (Test-ProtectedFolder $Registry.InstallLocation)) { return "it is in an unprotected folder ($($Registry.InstallLocation))" }
+        if ([version]$Registry.DisplayVersion -lt [version]'0.9.8.1') { return "version $($Registry.DisplayVersion) is outdated" }
+        foreach ($file in @('usbip.exe','devnode.exe','libusbip.dll')) {
+            $path = Join-Path $Registry.InstallLocation $file
+            if (-not (Test-Path -LiteralPath $path)) { return "$file is missing" }
+            if ((Get-AuthenticodeSignature -LiteralPath $path).Status -in @('HashMismatch','NotTrusted')) { return "$file is damaged" }
+        }
+        if (-not (Test-Services @('usbip2_ude','usbip2_filter'))) { return 'a driver service is missing or disabled' }
+        $controllers = @(Get-UsbipController | Where-Object { $_.Present })
+        if ($controllers.Count -ne 1) { return "$($controllers.Count) virtual USB controllers exist instead of one" }
+        if ($controllers[0].Status -ne 'OK') { return "the virtual USB controller reports $($controllers[0].Status)" }
+        return $null
+    }
+    $clientProblem = if ($clientRegistry) { Get-ClientProblem $clientRegistry } else { $null }
+    if ($clientProblem) {
+        Write-Output "Reinstalling USBip because $clientProblem."
         $uninstaller = Join-Path $clientRegistry.InstallLocation 'unins000.exe'
-        if (-not (Test-Path -LiteralPath $uninstaller)) { throw "The existing USBip uninstaller was not found at $uninstaller" }
-        $removeLog = Join-Path $logDirectory 'usbip-client-relocate-uninstall.log'
-        $process = Start-Process -FilePath $uninstaller -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="' + $removeLog + '"') -WindowStyle Hidden -Wait -PassThru
-        if ($process.ExitCode -notin @(0, 3010)) { throw "Could not remove the unprotected USBip (exit $($process.ExitCode)). See $removeLog" }
-        for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $clientUninstallKey); $i++) { Start-Sleep -Seconds 1 }
-        if ($process.ExitCode -eq 3010) { $restartRequired = $true }
+        if (Test-Path -LiteralPath $uninstaller) {
+            $removeLog = Join-Path $logDirectory 'usbip-client-uninstall.log'
+            $process = Start-Process -FilePath $uninstaller -ArgumentList ('/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG="' + $removeLog + '"') -WindowStyle Hidden -Wait -PassThru
+            if ($process.ExitCode -notin @(0, 3010)) { throw "Could not remove the existing USBip (exit $($process.ExitCode)). See $removeLog" }
+            for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $clientUninstallKey); $i++) { Start-Sleep -Seconds 1 }
+        }
+        elseif (-not (Test-ProtectedFolder $clientRegistry.InstallLocation)) { throw "The existing USBip uninstaller was not found at $uninstaller" }
+        $restartRequired = $true
         $clientRegistry = $null
     }
-    $clientHealthy = $clientRegistry -and (Test-Path -LiteralPath (Join-Path $clientRegistry.InstallLocation 'usbip.exe')) -and (Test-Services @('usbip2_ude','usbip2_filter'))
-    if ($clientHealthy -and ([version]$clientRegistry.DisplayVersion -ge [version]'0.9.8.1')) {
+    if ($clientRegistry) {
         $clientDirectory = $clientRegistry.InstallLocation
-        Write-Output "Using installed USBip $($clientRegistry.DisplayVersion) in $clientDirectory"
+        Write-Output "Verified installed USBip $($clientRegistry.DisplayVersion) in $clientDirectory"
     } else {
+        # Left behind by a removed or broken installation.
+        foreach ($controller in Get-UsbipController) {
+            & "$env:SystemRoot\System32\pnputil.exe" /remove-device $controller.InstanceId | Out-Null
+            if ($LASTEXITCODE -eq 3010) { $restartRequired = $true }
+            elseif ($LASTEXITCODE -ne 0) { Write-Warning "Could not remove $($controller.InstanceId) (exit $LASTEXITCODE)." }
+        }
         $clientLog = Join-Path $logDirectory 'usbip-client-install.log'
         $arguments = '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /RESTARTEXITCODE=3010 /SP- /COMPONENTS="main,client" /TASKS="vcredist" /DIR="' + $clientDirectory + '" /LOG="' + $clientLog + '"'
         $process = Start-Process -FilePath $clientSetup -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru

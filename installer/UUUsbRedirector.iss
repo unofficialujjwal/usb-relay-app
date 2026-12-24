@@ -46,6 +46,14 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"; Flags: checkedonce
 
+[InstallDelete]
+; Start every installation from clean program files, so that nothing from an older version stays behind.
+Type: files; Name: "{app}\*.dll"
+Type: files; Name: "{app}\*.json"
+Type: files; Name: "{app}\scripts\*"
+Type: files; Name: "{app}\docs\*"
+Type: files; Name: "{app}\dependencies\*"
+
 [Files]
 Source: "{#ProjectRoot}\scripts\Secure-Installation.ps1"; Flags: dontcopy
 Source: "{#ProjectRoot}\build\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -111,6 +119,9 @@ begin
     ExitCode := 1;
   Log('Failed: ' + Text);
   Notify(MsgFailure, Phase * 65536 + ExitCode);
+  // Only a convenience copy; the driver itself is installed. The setup window mentions it.
+  if Phase = PhaseDocuments then
+    Exit;
   if (Phase = PhaseSecure) or not WizardSilent then
     RaiseException(Text);
   FailureExitCode := 20 + Phase;

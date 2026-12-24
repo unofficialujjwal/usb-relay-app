@@ -63,6 +63,8 @@ public partial class SetupWindow : Window
             PrimaryAction.Content = same ? "Reinstall" : "Update";
             DesktopSwitch.IsChecked = HasDesktopShortcut();
             ChangeButton.Visibility = Visibility.Collapsed;
+            // Installed before means accepted before; an update then renews them too.
+            AndroidSwitch.IsChecked = File.Exists(Path.Combine(_location, "platform-tools", "adb.exe"));
         }
         ShowLocation();
         SourceInitialized += (_, _) => InitializeNative();
@@ -222,7 +224,7 @@ public partial class SetupWindow : Window
             // The package never started: the administrator prompt was declined.
             ExitCode = 2;
             Show(Page.Ready);
-            ReadyError.Text = "Windows did not get permission, so nothing was installed.";
+            ReadyError.Text = "Permission was not given, so nothing was installed.";
             ReadyError.Visibility = Visibility.Visible;
         }
         else ShowFailure(Explain(code));
@@ -237,7 +239,6 @@ public partial class SetupWindow : Window
             PhaseSecure => $"The install folder could not be protected{detail}. Choose a folder on an NTFS drive.",
             PhaseDrivers => $"The app was copied, but the USB drivers could not be installed{detail}. Details are in {logs}.",
             PhaseAndroid => $"USB Relay and its drivers are installed, but the Android tools are not{detail}. Check the Internet connection, or add them later in the app's settings.",
-            PhaseDocuments => $"Everything is installed, but usb_driver could not be copied to Documents{detail}.",
             _ => code is 7 or 8 ? "USB Relay could not be closed or Windows must restart first. Quit USB Relay, or restart Windows, and try again."
                 : $"Setup stopped before it finished (code {code}). Try again; if it repeats, restart Windows first."
         };
@@ -338,6 +339,7 @@ public partial class SetupWindow : Window
         WorkTitle.Text = restart ? "Restart to finish" : "USB Relay is ready";
         WorkText.Text = restart ? "Everything is installed. Windows must restart once to load the USB drivers."
             : "Install it on the other PC too, in the same Radmin VPN network.";
+        if (_failedPhase == PhaseDocuments) WorkText.Text += "\nThe Android driver is installed; only its spare copy in Documents could not be updated.";
         Show(restart ? Page.RestartNeeded : Page.Done);
         Activate();
     }
