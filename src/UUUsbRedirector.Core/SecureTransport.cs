@@ -49,23 +49,41 @@ internal static class SecureProtocol
         }
         throw new IOException("Protocol message exceeds its size limit.");
     }
+    /// <summary>An idle USB session sends nothing, so a sleeping or disconnected PC would otherwise look attached forever.
+    /// Detects a dead peer in about 35 seconds without any wire-protocol change.</summary>
+    public static void ConfigurePeerSocket(Socket socket)
+    {
+        socket.NoDelay = true;
+        try
+        {
+            socket.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.KeepAlive, true);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveTime, 15);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveInterval, 5);
+            socket.SetSocketOption(SocketOptionLevel.Tcp, SocketOptionName.TcpKeepAliveRetryCount, 4);
+        }
+        catch (SocketException) { } // Optional: the session still works without keep-alive tuning.
+    }
     public static async Task<SslStream> OpenAsync(string host, string pairingCode, string localAddress, WireRequest request, CancellationToken token)
     {
         if (!ProtocolValidation.IsRadminAddress(host)) throw new ArgumentException("Enter the remote PC's Radmin VPN IPv4 address (26.x.x.x).");
         var (pin, secret) = ParseCode(pairingCode);
-        var client = new TcpClient(new IPEndPoint(IPAddress.Parse(localAddress), 0)) { NoDelay = true };
+        var client = new TcpClient(new IPEndPoint(IPAddress.Parse(localAddress), 0));
+        ConfigurePeerSocket(client.Client);
         SslStream? tls = null;
         try
         {
             await client.ConnectAsync(IPAddress.Parse(host), ServicePort, token);
-            tls = new SslStream(new RadminWireStream(client.GetStream()), false, (_, certificate, _, _) => certificate is not null
+            var wire = new RadminWireStream(client.GetStream());
+            tls = new SslStream(wire, false, (_, certificate, _, _) => certificate is not null
                 && SecretEquals(Convert.ToHexString(SHA256.HashData(certificate.GetRawCertData())), pin.ToUpperInvariant()));
             await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions {
                 TargetHost = "UU USB Redirector", EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
                 CertificateRevocationCheckMode = X509RevocationMode.NoCheck }, token);
-            await WriteAsync(tls, request with { Token = secret }, token);
+            var import = request.Action == "import";
+            await WriteAsync(tls, request with { Token = secret, Window = import ? RadminWireStream.ReceiveWindow : 0 }, token);
             var response = await ReadAsync<WireResponse>(tls, token, 65536);
             if (!response.Success) throw new SecurityException(response.Error ?? "The peer refused this connection.");
+            if (import) wire.EnableStreaming(response.Window);
             return tls;
         }
         catch { if (tls is not null) await tls.DisposeAsync(); client.Dispose(); throw; }
@@ -91,7 +109,7 @@ internal static class SecureProtocol
         await WriteAsync(tls, new WireRequest("list", secret), token);
         var response = await ReadAsync<WireResponse>(tls, token, 65536);
         if (!response.Success) throw new SecurityException(response.Error ?? "Pairing was refused.");
-        return response.Devices ?? [];
+        return ProtocolValidation.SanitizeDevices(response.Devices);
     }
     public static async Task PumpAsync(Stream first, Stream second, CancellationToken token, Action<string>? trace = null, bool measure = false)
     {
@@ -99,7 +117,7 @@ internal static class SecureProtocol
         var usbTrace = measure && trace is not null ? new UsbTransferTrace(trace) : null;
         async Task Transfer(Stream source, Stream destination, string direction)
         {
-            if (!measure) { await source.CopyToAsync(destination, 65536, linked.Token); return; }
+            if (!measure) { await source.CopyToAsync(destination, 65536, linked.Token); await destination.FlushAsync(linked.Token); return; }
             var observer = usbTrace?.Create(direction == "receiver-to-host");
             var buffer = new byte[65536];
             long count = 0, total = 0;
@@ -117,6 +135,7 @@ internal static class SecureProtocol
                     if (count <= 24 || elapsed > 1000)
                         trace?.Invoke($"USB traffic {direction}: chunk {count}, {n} bytes, write {elapsed:F0} ms.");
                 }
+                await destination.FlushAsync(linked.Token);
             }
             finally { trace?.Invoke($"USB traffic {direction} ended: {count} chunks, {total} bytes."); }
         }
@@ -143,6 +162,7 @@ internal sealed class SecureHost : IAsyncDisposable
     private readonly CancellationTokenSource _stop = new();
     private readonly SemaphoreSlim _slots = new(16);
     private readonly ConcurrentDictionary<long, Task> _clients = new();
+    private readonly ConcurrentDictionary<long, ImportSession> _sessions = new();
     private long _next;
     private readonly Task _accept;
     public bool IsAlive => !_accept.IsCompleted;
@@ -153,7 +173,8 @@ internal sealed class SecureHost : IAsyncDisposable
         _allowedReceiver = allowedReceiver; _claim = claim; _return = returnDevice;
         _certificate = certificate; _token = token; _list = list; _authorize = authorize; _log = log;
         _listener = new TcpListener(IPAddress.Parse(localIp), SecureProtocol.ServicePort);
-        _listener.Start(16); _accept = AcceptAsync();
+        // Task.Run: a listener started from the WPF thread must not run the USB data path on it.
+        _listener.Start(16); _accept = Task.Run(AcceptAsync);
     }
     private async Task AcceptAsync()
     {
@@ -161,7 +182,10 @@ internal sealed class SecureHost : IAsyncDisposable
         {
             while (!_stop.IsCancellationRequested)
             {
-                var client = await _listener.AcceptTcpClientAsync(_stop.Token);
+                TcpClient client;
+                try { client = await _listener.AcceptTcpClientAsync(_stop.Token); }
+                catch (SocketException) when (!_stop.IsCancellationRequested)
+                { await Task.Delay(100, _stop.Token); continue; } // A peer that resets while queued must not stop sharing.
                 if (!_slots.Wait(0)) { client.Dispose(); continue; }
                 var id = Interlocked.Increment(ref _next);
                 var task = ServeBoundedAsync(client);
@@ -169,7 +193,54 @@ internal sealed class SecureHost : IAsyncDisposable
                 _ = task.ContinueWith(_ => _clients.TryRemove(id, out var ignored), TaskScheduler.Default);
             }
         }
-        catch (Exception ex) when (_stop.IsCancellationRequested && ex is OperationCanceledException or SocketException) { }
+        catch (Exception) when (_stop.IsCancellationRequested) { }
+    }
+    /// <summary>Ends active imports of one port. Other devices keep their connections.</summary>
+    public async Task RevokeAsync(string busId)
+    {
+        var active = _sessions.Values.Where(s => s.BusId == busId).ToArray();
+        foreach (var session in active) session.Stop();
+        await Task.WhenAll(active.Select(s => s.Ended));
+    }
+    private sealed class ImportSession(string busId, CancellationTokenSource stop)
+    {
+        private readonly TaskCompletionSource _ended = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public string BusId { get; } = busId;
+        public Task Ended => _ended.Task;
+        public void Stop() { try { stop.Cancel(); } catch (ObjectDisposedException) { } }
+        public void Complete() => _ended.TrySetResult();
+    }
+    private async Task ServeImportAsync(SslStream tls, string busId, byte[] header, string remote, CancellationTokenSource handshake)
+    {
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
+        var id = Interlocked.Increment(ref _next);
+        var session = new ImportSession(busId, stop);
+        _sessions[id] = session;
+        try
+        {
+            // Registered before this check, so a concurrent revoke either fails it or cancels the session.
+            if (!await _authorize(busId)) throw new SecurityException("USB port authorization expired.");
+            // The receiver releases its old import before asking again. A session that is still here is a
+            // leftover of a broken link, and the USB/IP engine reports the device busy until it closes.
+            var stale = _sessions.Where(s => s.Key < id && s.Value.BusId == busId).Select(s => s.Value).ToArray();
+            if (stale.Length != 0)
+            {
+                handshake.CancelAfter(TimeSpan.FromSeconds(15));
+                _log($"Replacing a stale connection for USB port {busId}.");
+                foreach (var old in stale) old.Stop();
+                await Task.WhenAll(stale.Select(s => s.Ended)).WaitAsync(handshake.Token);
+                for (var i = 0; i < 20 && (await _list()).Any(d => d.BusId == busId && d.IsConnected); i++)
+                    await Task.Delay(250, handshake.Token);
+            }
+            using var backend = new TcpClient { NoDelay = true };
+            await backend.ConnectAsync(IPAddress.Loopback, 3240, handshake.Token);
+            using var closeBackend = stop.Token.Register(backend.Dispose);
+            await backend.GetStream().WriteAsync(header, handshake.Token);
+            handshake.CancelAfter(Timeout.InfiniteTimeSpan);
+            _log($"Authorized USB/IP import from {remote}, port {busId}.");
+            await SecureProtocol.PumpAsync(tls, backend.GetStream(), stop.Token, message => _log($"Host {busId}: {message}"));
+        }
+        finally { _sessions.TryRemove(id, out _); session.Complete(); }
     }
     private async Task ServeBoundedAsync(TcpClient client)
     {
@@ -186,9 +257,10 @@ internal sealed class SecureHost : IAsyncDisposable
             {
                 var remote = (client.Client.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "";
                 if (!ProtocolValidation.IsRadminAddress(remote) || (_allowedReceiver is not null && !string.Equals(remote, _allowedReceiver, StringComparison.Ordinal))) return;
-                client.NoDelay = true;
+                SecureProtocol.ConfigurePeerSocket(client.Client);
                 using var close = _stop.Token.Register(client.Dispose);
-                await using var tls = new SslStream(new RadminWireStream(client.GetStream()));
+                var wire = new RadminWireStream(client.GetStream());
+                await using var tls = new SslStream(wire);
                 await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = _certificate,
                     ClientCertificateRequired = false, EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
                     CertificateRevocationCheckMode = X509RevocationMode.NoCheck }, handshake.Token);
@@ -219,28 +291,21 @@ internal sealed class SecureHost : IAsyncDisposable
                 if (request.Action != "import" || request.BusId is null || !ProtocolValidation.IsBusId(request.BusId)
                     || !await _authorize(request.BusId))
                 { await SecureProtocol.WriteAsync(tls, new WireResponse(false, "This USB port is not shared."), handshake.Token); return; }
-                await SecureProtocol.WriteAsync(tls, new WireResponse(true), handshake.Token);
+                await SecureProtocol.WriteAsync(tls, new WireResponse(true, Window: RadminWireStream.ReceiveWindow), handshake.Token);
+                wire.EnableStreaming(request.Window);
                 var header = new byte[40]; await tls.ReadExactlyAsync(header, handshake.Token);
                 var busId = ProtocolValidation.ValidateImport(header, request.BusId);
-                if (!await _authorize(busId)) throw new SecurityException("USB port authorization expired.");
-                using var backend = new TcpClient { NoDelay = true };
-                await backend.ConnectAsync(IPAddress.Loopback, 3240, handshake.Token);
-                using var closeBackend = _stop.Token.Register(backend.Dispose);
-                await backend.GetStream().WriteAsync(header, handshake.Token);
-                handshake.CancelAfter(Timeout.InfiniteTimeSpan);
-                _log($"Authorized USB/IP import from {remote}, port {busId}.");
-                await SecureProtocol.PumpAsync(tls, backend.GetStream(), _stop.Token, message => _log($"Host {busId}: {message}"));
+                await ServeImportAsync(tls, busId, header, remote, handshake);
             }
-            catch (Exception ex) when (ex is IOException or SocketException or AuthenticationException or SecurityException
-                or OperationCanceledException or ObjectDisposedException or JsonException)
-            { if (!_stop.IsCancellationRequested) _log($"Secure peer connection ended: {ex.Message}"); }
+            // Includes engine failures (timeout, missing executable): one client must never fault host shutdown.
+            catch (Exception ex) { if (!_stop.IsCancellationRequested) _log($"Secure peer connection ended: {ex.Message}"); }
         }
     }
     public async ValueTask DisposeAsync()
     {
         _stop.Cancel(); _listener.Stop();
-        try { await _accept; } catch (OperationCanceledException) { }
-        await Task.WhenAll(_clients.Values.ToArray());
+        await _accept.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await Task.WhenAll(_clients.Values.ToArray()).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         _slots.Dispose(); _stop.Dispose();
     }
 }
@@ -260,7 +325,7 @@ internal sealed class DeviceTunnel : IAsyncDisposable
     public DeviceTunnel(string host, string code, string localAddress, string busId, Action<string> log)
     {
         _host = host; _code = code; _localAddress = localAddress; _busId = busId; _log = log;
-        _listener.Start(4); _accept = AcceptAsync();
+        _listener.Start(4); _accept = Task.Run(AcceptAsync); // See SecureHost: never on the WPF thread.
     }
     private async Task AcceptAsync()
     {
@@ -268,14 +333,16 @@ internal sealed class DeviceTunnel : IAsyncDisposable
         {
             while (!_stop.IsCancellationRequested)
             {
-                var socket = await _listener.AcceptTcpClientAsync(_stop.Token);
+                TcpClient socket;
+                try { socket = await _listener.AcceptTcpClientAsync(_stop.Token); }
+                catch (SocketException) when (!_stop.IsCancellationRequested) { await Task.Delay(100, _stop.Token); continue; }
                 if (_clients.Count >= 4) { socket.Dispose(); continue; }
                 var id = Interlocked.Increment(ref _next);
                 var task = RelayAsync(socket); _clients[id] = task;
                 _ = task.ContinueWith(_ => _clients.TryRemove(id, out var ignored), TaskScheduler.Default);
             }
         }
-        catch (Exception ex) when (_stop.IsCancellationRequested && ex is OperationCanceledException or SocketException) { }
+        catch (Exception) when (_stop.IsCancellationRequested) { }
     }
     private async Task RelayAsync(TcpClient local)
     {
@@ -296,16 +363,14 @@ internal sealed class DeviceTunnel : IAsyncDisposable
                 }
                 finally { Interlocked.Decrement(ref _activeRelays); }
             }
-            catch (Exception ex) when (ex is IOException or SocketException or AuthenticationException or SecurityException
-                or OperationCanceledException or ObjectDisposedException or JsonException)
-            { if (!_stop.IsCancellationRequested) _log($"USB tunnel for {_busId}: {ex.Message}"); }
+            catch (Exception ex) { if (!_stop.IsCancellationRequested) _log($"USB tunnel for {_busId}: {ex.Message}"); }
         }
     }
     public async ValueTask DisposeAsync()
     {
         _stop.Cancel(); _listener.Stop();
-        try { await _accept; } catch (Exception ex) when (ex is OperationCanceledException or SocketException or ObjectDisposedException) { }
-        try { await Task.WhenAll(_clients.Values.ToArray()); } catch (Exception ex) when (ex is OperationCanceledException or IOException or ObjectDisposedException) { }
+        await _accept.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
+        await Task.WhenAll(_clients.Values.ToArray()).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         _stop.Dispose();
     }
 }

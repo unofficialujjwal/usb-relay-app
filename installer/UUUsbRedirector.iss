@@ -1,7 +1,7 @@
 #ifndef ProjectRoot
   #define ProjectRoot "D:\UU USB Redirector"
 #endif
-#define ProductVersion "0.1.0"
+#define ProductVersion "0.2.0"
 
 [Setup]
 AppId={{FF38AF85-B886-4913-85FA-747E0D59DAC9}
@@ -34,7 +34,7 @@ ChangesEnvironment=yes
 DisableWelcomePage=no
 LicenseFile={#ProjectRoot}\installer\LICENSE-AND-NOTICES.txt
 InfoBeforeFile={#ProjectRoot}\installer\INSTALL-NOTES.txt
-VersionInfoVersion=0.1.0.0
+VersionInfoVersion={#ProductVersion}.0
 VersionInfoDescription=USB Relay Setup
 VersionInfoCompany=Unofficial Ujjwal
 VersionInfoProductName=USB Relay
@@ -72,6 +72,11 @@ Filename: "{app}\UUUsbRedirector.exe"; Description: "Open USB Relay"; Flags: now
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File ""{app}\scripts\Remove-AppConfiguration.ps1"""; Flags: runhidden waituntilterminated; RunOnceId: "RemoveUUUsbRedirectorConfiguration"
+
+[UninstallDelete]
+; Downloaded by Install-AndroidTools.ps1 after setup, so the uninstaller does not know these files.
+Type: filesandordirs; Name: "{app}\platform-tools"
+Type: filesandordirs; Name: "{app}\android"
 
 [Code]
 var

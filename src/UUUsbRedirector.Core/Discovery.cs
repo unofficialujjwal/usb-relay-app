@@ -91,7 +91,7 @@ internal sealed class Discovery : IAsyncDisposable
             _udp.Client.SetSocketOption(SocketOptionLevel.IP, (SocketOptionName)31, IPAddress.HostToNetworkOrder(index));
         }
         catch { _udp.Dispose(); throw; }
-        _receive = ReceiveAsync();
+        _receive = Task.Run(ReceiveAsync);
     }
     private void PrunePeers()
     {
@@ -125,11 +125,11 @@ internal sealed class Discovery : IAsyncDisposable
             {
                 // One bad packet or a failed reply must never stop discovery and invitations.
                 try { await HandleOneAsync(); }
-                catch (Exception ex) when (!_stop.IsCancellationRequested && ex is SocketException or JsonException or ArgumentException or InvalidOperationException)
+                catch (Exception) when (!_stop.IsCancellationRequested)
                 { await Task.Delay(250, _stop.Token); }
             }
         }
-        catch (Exception ex) when (_stop.IsCancellationRequested && ex is OperationCanceledException or SocketException or ObjectDisposedException) { }
+        catch (Exception) when (_stop.IsCancellationRequested) { }
     }
     private async Task HandleOneAsync()
     {
@@ -168,6 +168,6 @@ internal sealed class Discovery : IAsyncDisposable
             }
         }
     }
-    public async ValueTask DisposeAsync() { _stop.Cancel(); _udp.Dispose(); await _receive; _stop.Dispose(); }
+    public async ValueTask DisposeAsync() { _stop.Cancel(); _udp.Dispose(); await _receive.ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing); _stop.Dispose(); }
     private sealed record Beacon(string Protocol, string Name, string Address);
 }

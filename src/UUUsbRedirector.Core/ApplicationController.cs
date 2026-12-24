@@ -30,20 +30,22 @@ public sealed class ApplicationController : IAsyncDisposable
         var invite = new UsbInvitation(Vpn.Address, Environment.MachineName, busId, name, Convert.ToHexString(SHA256.HashData(_certificate.RawData)), Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), DateTime.UtcNow.AddMinutes(2));
         _outgoingInvites[invite.Nonce] = invite;
         try { await _discovery.SendInvitationAsync(SharingTarget, invite); Log($"Invitation sent to {SharingTarget} for port {busId}; delivery unconfirmed."); return true; }
-        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException or ObjectDisposedException) { _outgoingInvites.TryRemove(invite.Nonce, out _); Log("Invitation delivery failed: " + ex.Message); return false; }
+        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException or ObjectDisposedException or OperationCanceledException) { _outgoingInvites.TryRemove(invite.Nonce, out _); Log("Invitation delivery failed: " + ex.Message); return false; }
     }
     public async Task AcceptInvitationAsync(UsbInvitation invitation)
     {
         if (!IncomingInvitations.Any(i => i == invitation)) throw new IOException("Invitation is no longer available.");
-        var vpn = Discovery.FindVpn() ?? throw new IOException("Connect Radmin VPN first.");
+        var vpn = _findVpn() ?? throw new IOException("Connect Radmin VPN first.");
         if (!ClientInstalled) throw new IOException("Install the USB/IP receiver driver first.");
         if (_received.Count > 0 && _remoteHost != invitation.Host) throw new IOException("Disconnect the current host before accepting another host.");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
-        var code = await SecureProtocol.ClaimInvitationAsync(invitation, vpn.Address, timeout.Token);
+        string code;
+        try { code = await SecureProtocol.ClaimInvitationAsync(invitation, vpn.Address, timeout.Token); }
+        catch (Exception ex) when (ex is OperationCanceledException or System.Net.Sockets.SocketException) { throw Unreachable(invitation.Host, ex); }
         // The nonce is now consumed on the host. Keep the issued session code so a failed
         // browse/attach can be retried with Connect instead of asking the host to resend.
         DismissInvitation(invitation);
-        if (_received.IsEmpty) { _remoteHost = invitation.Host; _remoteCode = code; Vpn = vpn; _nextRemoteBrowse = DateTime.UtcNow; }
+        if (_received.IsEmpty) { SetRemote(invitation.Host, code); Vpn = vpn; _nextRemoteBrowse = DateTime.UtcNow; }
         try
         {
             await BrowseRemoteAsync(invitation.Host, code);
@@ -66,12 +68,19 @@ public sealed class ApplicationController : IAsyncDisposable
     private string LogFile => Path.Combine(Storage.Logs, $"uu-usb-{DateTime.Now:yyyy-MM-dd}.log");
     private SecureHost? _host;
     private Discovery? _discovery;
-    private string? _remoteHost, _remoteCode;
+    private readonly Func<VpnInfo?> _findVpn;
+    private readonly Action _verifyFirewall;
+    private string? _remoteHost, _remoteCode, _discoveryAddress, _hostAddress;
+    private int _remoteGeneration;
+    private DateTime _nextDiscoveryAttempt, _remoteFailingSince;
+    private bool _bindingsRecovered;
     private DateTime _lastRemoteError;
     private DateTime _nextRemoteBrowse;
     private bool _disposed;
     public event Action<string>? LogMessage;
     public VpnInfo? Vpn { get; private set; }
+    /// <summary>Set once in the application project file, shown everywhere.</summary>
+    public static string Version { get; } = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "0.0.0";
     public bool HostInstalled => Engine.FindHost() is not null;
     public bool ClientInstalled => Engine.FindClient() is not null;
     public bool IsHosting => _host is not null;
@@ -83,12 +92,28 @@ public sealed class ApplicationController : IAsyncDisposable
     public IReadOnlyList<PeerInfo> DiscoveredPeers => _discovery?.Peers ?? [];
     public IReadOnlyList<ConnectionInfo> Connections => _received.Values.Select(r => new ConnectionInfo(r.BusId, r.Description, r.State, r.Host, r.LatencyMs)).ToArray();
 
-    public ApplicationController()
+    /// <summary>True while a USB device is in use through this PC in either direction.</summary>
+    public bool HasActiveSession => _received.Values.Any(r => r.State == "Attached")
+        || LocalDevices.Any(d => d.IsShared && !string.IsNullOrEmpty(d.ClientAddress));
+
+    public ApplicationController() : this(Storage.LoadIdentity(), Discovery.FindVpn, FirewallSafety.Verify)
     {
-        (_certificate, _secret) = Storage.LoadIdentity();
-        Log($"UU USB Redirector 0.1.0 started (wire v{RadminWireStream.WireVersion}, window {RadminWireStream.SendWindow}). Hardware qualification is pending.");
         if (FirewallSafety.AppRuleMismatch(Environment.ProcessPath) is { } firewallWarning) Log(firewallWarning);
     }
+    internal ApplicationController((X509Certificate2 Certificate, string Token) identity, Func<VpnInfo?> findVpn, Action verifyFirewall)
+    {
+        (_certificate, _secret) = identity; _findVpn = findVpn; _verifyFirewall = verifyFirewall;
+        Log($"UU USB Redirector {Version} started (wire v{RadminWireStream.WireVersion}, window {RadminWireStream.SendWindow}). Hardware qualification is pending.");
+    }
+    public void ReportFault(string source, Exception ex) => Log($"{source}: {ex.GetType().Name}: {ex.Message} {ex.StackTrace}");
+    private void SetRemote(string? host, string? code)
+    {
+        // Results of a browse that started before this change belong to the previous peer or session.
+        Interlocked.Increment(ref _remoteGeneration);
+        _remoteHost = host; _remoteCode = code; _remoteFailingSince = default;
+    }
+    private static IOException Unreachable(string host, Exception ex) => new(
+        $"{host} did not respond. Check that USB Relay is open and sharing with this PC there, and that both PCs are online in Radmin VPN.", ex);
     private void Log(string message)
     {
         var line = $"{DateTime.Now:HH:mm:ss}  {message.Replace('\r', ' ').Replace('\n', ' ')}";
@@ -101,7 +126,7 @@ public sealed class ApplicationController : IAsyncDisposable
                     File.Move(logFile, logFile + ".previous", true);
                 File.AppendAllText(logFile, line + Environment.NewLine);
             }
-            catch (IOException) { }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
         LogMessage?.Invoke(line);
     }
@@ -110,84 +135,147 @@ public sealed class ApplicationController : IAsyncDisposable
         if (_disposed || !await _refresh.WaitAsync(0)) return;
         try
         {
-            var vpn = Discovery.FindVpn();
+            if (!_bindingsRecovered && HostInstalled) { _bindingsRecovered = true; await RecoverBindingsAsync(); }
+            var vpn = _findVpn();
+            // Compared with the address actually in use: Vpn is also set by user operations.
+            if (IsHosting && vpn?.Address != _hostAddress)
+            {
+                Log("The Radmin VPN address used for sharing is gone. USB sharing has stopped.");
+                await StopSharingAsync();
+            }
             if (vpn?.Address != Vpn?.Address)
+                Log(vpn is null ? "Radmin VPN is unavailable." : $"Radmin VPN detected: {vpn.Name} · {vpn.Address}.");
+            Vpn = vpn;
+            await EnsureDiscoveryAsync(vpn);
+            // A failing host engine must not stop a receive-only PC from maintaining its connections.
+            Exception? localFailure = null;
+            try
             {
-                if (IsHosting) await StopSharingAsync();
-                if (_discovery is not null) { await _discovery.DisposeAsync(); _discovery = null; }
-                Vpn = vpn;
-                if (vpn is not null)
+                var local = await RefreshLocalAsync();
+                if (IsHosting)
                 {
-                    try { _discovery = new Discovery(vpn.Address, () => IsHosting); }
-                    catch (System.Net.Sockets.SocketException ex) { Log("Discovery unavailable; enter a peer IP manually. " + ex.Message); }
-                    Log($"Radmin VPN detected: {vpn.Name} · {vpn.Address}.");
+                    try
+                    {
+                        await Task.Run(_verifyFirewall);
+                        if (_host is { IsAlive: false }) throw new IOException("The secure listener stopped unexpectedly.");
+                    }
+                    catch (Exception ex) { Log("Sharing stopped: " + ex.Message); await StopSharingAsync(); }
+                    if (IsHosting) await FollowSharedPortsAsync(local);
                 }
-                else Log("Radmin VPN is unavailable. USB sharing has stopped.");
             }
-            if (_discovery is { IsAlive: false } && Vpn is not null)
-            {
-                await _discovery.DisposeAsync(); _discovery = null;
-                try { _discovery = new Discovery(Vpn.Address, () => IsHosting); Log("Discovery listener restarted after an unexpected stop."); }
-                catch (System.Net.Sockets.SocketException ex) { Log("Discovery restart failed; enter a peer IP manually. " + ex.Message); }
-            }
-            if (_discovery is not null)
-            { try { await _discovery.ProbeAsync(); } catch (System.Net.Sockets.SocketException) { } }
-            await RefreshLocalAsync();
-            if (IsHosting)
-            {
-                try
-                {
-                    FirewallSafety.Verify();
-                    if (_host is { IsAlive: false }) throw new IOException("The secure listener stopped unexpectedly.");
-                }
-                catch (Exception ex) { Log("Sharing stopped: " + ex.Message); await StopSharingAsync(); }
-                if (IsHosting) await FollowSharedPortsAsync();
-            }
+            catch (Exception ex) when (!_stop.IsCancellationRequested) { localFailure = ex; }
             if (_received.Count > 0) await RefreshReceivedAsync();
             if (_remoteHost is not null && _remoteCode is not null && Vpn is not null && DateTime.UtcNow >= _nextRemoteBrowse)
             {
+                var generation = Volatile.Read(ref _remoteGeneration);
                 try
                 {
                     _nextRemoteBrowse = DateTime.UtcNow.AddSeconds(_received.IsEmpty || _received.Values.Any(r => r.State != "Attached") ? 3 : 20);
                     using var timeout = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token); timeout.CancelAfter(TimeSpan.FromSeconds(8));
                     var devices = await SecureProtocol.BrowseAsync(_remoteHost, _remoteCode, Vpn.Address, timeout.Token);
-                    foreach (var present in _received.Values.Where(r => devices.Any(d => d.BusId == r.BusId)))
-                        present.MissingSince = default;
-                    foreach (var missing in _received.Values.Where(r => !devices.Any(d => d.BusId == r.BusId)).ToArray())
+                    // Skipped when the user accepted, paired or disconnected meanwhile: this list is out of date.
+                    if (generation == Volatile.Read(ref _remoteGeneration))
                     {
-                        // A reboot or ADB/fastboot mode switch briefly removes the port from the host list.
-                        // Only treat it as revoked once it stays missing longer than the host keeps the share.
-                        if (missing.MissingSince == default) { missing.MissingSince = DateTime.UtcNow; continue; }
-                        if (DateTime.UtcNow - missing.MissingSince < RevokeGrace) continue;
-                        if (!await _actions.WaitAsync(0)) continue;
-                        try
-                        {
-                            if (_received.TryGetValue(missing.BusId, out var active))
-                            {
-                                await ReleaseAsync(active);
-                                _received.TryRemove(missing.BusId, out _);
-                                Log($"Host no longer offers USB port {missing.BusId} after {RevokeGrace.TotalSeconds:F0} s; receiver detached.");
-                            }
-                        }
-                        finally { _actions.Release(); }
+                        _remoteFailingSince = default;
+                        await ApplyRemoteListAsync(devices);
                     }
-                    RemoteDevices = devices.Select(d => d with { IsConnected = _received.TryGetValue(d.BusId, out var r) && r.State == "Attached" }).ToArray();
-                    if (_received.IsEmpty && devices.Length == 0) { _remoteHost = null; _remoteCode = null; }
                 }
                 catch (Exception ex) when (ex is not ObjectDisposedException)
                 {
-                    RemoteDevices = RemoteDevices.Select(d => d with { IsConnected = _received.TryGetValue(d.BusId, out var r) && r.State == "Attached" }).ToArray();
-                    if (DateTime.UtcNow - _lastRemoteError > TimeSpan.FromSeconds(30))
-                    { _lastRemoteError = DateTime.UtcNow; Log("Remote device refresh: " + ex.Message); }
+                    if (generation == Volatile.Read(ref _remoteGeneration)) RemoteBrowseFailed(ex);
                 }
             }
+            if (localFailure is not null) throw new IOException("Local USB devices could not be read: " + localFailure.Message, localFailure);
         }
         finally { _refresh.Release(); }
     }
-    private async Task RefreshLocalAsync()
+    private async Task EnsureDiscoveryAsync(VpnInfo? vpn)
+    {
+        if (_discovery is not null && (_discoveryAddress != vpn?.Address || !_discovery.IsAlive))
+        {
+            var old = _discovery; _discovery = null; _nextDiscoveryAttempt = default;
+            await old.DisposeAsync();
+        }
+        if (_discovery is null && vpn is not null && DateTime.UtcNow >= _nextDiscoveryAttempt)
+        {
+            // Keep retrying: the adapter may still be starting, or another program may hold the port briefly.
+            _nextDiscoveryAttempt = DateTime.UtcNow.AddSeconds(30);
+            try { _discovery = new Discovery(vpn.Address, () => IsHosting); _discoveryAddress = vpn.Address; }
+            catch (Exception ex) when (ex is System.Net.Sockets.SocketException or IOException or NetworkInformationException)
+            { Log("Discovery unavailable; retrying in 30 s. A peer IP can be entered manually. " + ex.Message); }
+        }
+        if (_discovery is not null)
+        { try { await _discovery.ProbeAsync(); } catch (System.Net.Sockets.SocketException) { } }
+    }
+    private void RemoteBrowseFailed(Exception ex)
+    {
+        RemoteDevices = RemoteDevices.Select(d => d with { IsConnected = _received.TryGetValue(d.BusId, out var r) && r.State == "Attached" }).ToArray();
+        var now = DateTime.UtcNow;
+        if (now - _lastRemoteError > TimeSpan.FromSeconds(30))
+        { _lastRemoteError = now; Log("Remote device refresh: " + ex.Message); }
+        if (_remoteFailingSince == default) _remoteFailingSince = now;
+        // Nothing is connected and the host is gone: do not keep offering devices that cannot be reached.
+        else if (_received.IsEmpty && now - _remoteFailingSince > TimeSpan.FromSeconds(45))
+        {
+            Log($"Host {_remoteHost} is no longer sharing; its device list was cleared.");
+            SetRemote(null, null); RemoteDevices = [];
+        }
+    }
+    private async Task ApplyRemoteListAsync(RemoteUsbDevice[] devices)
+    {
+        foreach (var present in _received.Values.Where(r => devices.Any(d => d.BusId == r.BusId)))
+            present.MissingSince = default;
+        foreach (var missing in _received.Values.Where(r => !devices.Any(d => d.BusId == r.BusId)).ToArray())
+        {
+            // A reboot or ADB/fastboot mode switch briefly removes the port from the host list.
+            // Only treat it as revoked once it stays missing longer than the host keeps the share.
+            if (missing.MissingSince == default) { missing.MissingSince = DateTime.UtcNow; continue; }
+            if (DateTime.UtcNow - missing.MissingSince < RevokeGrace) continue;
+            if (!await _actions.WaitAsync(0)) continue;
+            try
+            {
+                if (_received.TryGetValue(missing.BusId, out var active))
+                {
+                    await ReleaseAsync(active);
+                    _received.TryRemove(missing.BusId, out _);
+                    Log($"Host no longer offers USB port {missing.BusId} after {RevokeGrace.TotalSeconds:F0} s; receiver detached.");
+                }
+            }
+            finally { _actions.Release(); }
+        }
+        RemoteDevices = devices.Select(d => d with { IsConnected = _received.TryGetValue(d.BusId, out var r) && r.State == "Attached" }).ToArray();
+        if (_received.IsEmpty && devices.Length == 0) SetRemote(null, null);
+    }
+    private async Task<IReadOnlyList<LocalUsbDevice>> RefreshLocalAsync()
     {
         var devices = await Engine.GetLocalDevicesAsync(_stop.Token);
         LocalDevices = devices.Select(d => d with { IsShared = _shares.ContainsKey(d.BusId) }).ToArray();
+        return devices;
+    }
+    private void RememberBinding(string guid) { _ownedBindings[guid] = 0; Storage.SaveBindings(_ownedBindings.Keys); }
+    private async Task RemoveBindingAsync(string guid)
+    {
+        await Engine.MutateHostAsync("unbind", "--guid", guid);
+        _ownedBindings.TryRemove(guid, out _); Storage.SaveBindings(_ownedBindings.Keys);
+    }
+    private async Task RecoverBindingsAsync()
+    {
+        var left = Storage.LoadBindings(); if (left.Length == 0) return;
+        foreach (var guid in left)
+        {
+            try { await Engine.MutateHostAsync("unbind", "--guid", guid); Log("Removed a USB driver binding left by an interrupted session."); }
+            catch (Exception ex) { Log("A binding from an interrupted session could not be removed: " + ex.Message); }
+        }
+        Storage.SaveBindings(_ownedBindings.Keys);
+    }
+    /// <summary>Waits until the USB/IP engine reports the ports free, so unbinding cannot hit a device in use.</summary>
+    private static async Task WaitForReleaseAsync(string[] busIds)
+    {
+        for (var i = 0; i < 24 && busIds.Length != 0; i++)
+        {
+            if (!(await Engine.GetLocalDevicesAsync()).Any(d => busIds.Contains(d.BusId) && !string.IsNullOrEmpty(d.ClientAddress))) return;
+            await Task.Delay(250);
+        }
     }
     public async Task StartSharingAsync(string receiver)
     {
@@ -199,16 +287,21 @@ public sealed class ApplicationController : IAsyncDisposable
                 if (SharingTarget != receiver) throw new IOException("Stop the current sharing session before changing receiver.");
                 return;
             }
-            Vpn = Discovery.FindVpn() ?? throw new IOException("Connect Radmin VPN before starting sharing.");
+            Vpn = _findVpn() ?? throw new IOException("Connect Radmin VPN before starting sharing.");
             if (!ProtocolValidation.IsRadminAddress(receiver) || receiver == Vpn.Address) throw new IOException("Select another PC on Radmin VPN first.");
             if (!HostInstalled) throw new IOException("Install the bundled signed USB/IP host driver first.");
-            FirewallSafety.Verify();
+            await Task.Run(_verifyFirewall);
             // A listening backend is required. This does not bind or authorize a USB device.
             using var backend = new System.Net.Sockets.TcpClient();
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-            await backend.ConnectAsync(System.Net.IPAddress.Loopback, 3240, timeout.Token);
+            try { await backend.ConnectAsync(System.Net.IPAddress.Loopback, 3240, timeout.Token); }
+            catch (Exception ex) when (ex is OperationCanceledException or System.Net.Sockets.SocketException)
+            { throw new IOException("The USB/IP host service is not running. Restart the 'usbipd' Windows service or run Driver setup, then try again.", ex); }
             _secret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-            _host = new SecureHost(Vpn.Address, _certificate, _secret, ListAuthorizedAsync, AuthorizeAsync, Log, receiver, ClaimInvitation, ReturnToHostAsync);
+            try { _host = new SecureHost(Vpn.Address, _certificate, _secret, ListAuthorizedAsync, AuthorizeAsync, Log, receiver, ClaimInvitation, ReturnToHostAsync); }
+            catch (System.Net.Sockets.SocketException ex)
+            { throw new IOException($"Sharing could not listen on {Vpn.Address}:{SecureProtocol.ServicePort}. Another program may be using this port. {ex.Message}", ex); }
+            _hostAddress = Vpn.Address;
             SharingTarget = receiver;
             Log($"Secure sharing started for receiver {receiver}. No USB ports are authorized yet.");
         }
@@ -229,17 +322,14 @@ public sealed class ApplicationController : IAsyncDisposable
         _shares.Clear();
         if (host is not null)
         {
-            for (var i = 0; i < 24; i++)
-            {
-                var devices = await Engine.GetLocalDevicesAsync();
-                if (!devices.Any(d => returning.Contains(d.BusId) && !string.IsNullOrEmpty(d.ClientAddress))) break;
-                await Task.Delay(250);
-            }
+            // Close the network sessions first: an engine failure below must never leave them running.
             await host.DisposeAsync();
+            try { await WaitForReleaseAsync(returning); }
+            catch (Exception ex) { Log("Could not confirm that the USB devices were released: " + ex.Message); }
         }
         foreach (var guid in _ownedBindings.Keys.ToArray())
         {
-            try { await Engine.MutateHostAsync("unbind", "--guid", guid); _ownedBindings.TryRemove(guid, out _); }
+            try { await RemoveBindingAsync(guid); }
             catch (Exception ex) { Log($"Could not remove a session driver binding: {ex.Message}. The raw USB/IP firewall block remains active."); }
         }
         if (host is not null) Log("Sharing stopped. All session authorizations were revoked.");
@@ -259,8 +349,16 @@ public sealed class ApplicationController : IAsyncDisposable
             {
                 try { await Engine.MutateHostAsync("bind", "--busid", busId); }
                 catch (Exception ex) { Log($"Could not authorize USB port {busId}: {ex.Message}"); throw; }
-                await RecordBindingAsync(busId, authorization);
+                try { await RecordBindingAsync(busId, authorization); }
+                catch
+                {
+                    try { await Engine.MutateHostAsync("unbind", "--busid", busId); } catch (Exception ex) { Log($"Could not undo the binding of {busId}: {ex.Message}"); }
+                    throw;
+                }
             }
+            // Bound earlier in this session (for example after a two-minute unplug): still ours to remove.
+            else if (Guid.TryParse(device.PersistedGuid, out var known) && _ownedBindings.ContainsKey(known.ToString()))
+                authorization.OwnedGuids[known.ToString()] = 0;
             _shares[busId] = authorization;
             Log($"Authorized USB port {busId}: {device.Description}. Android mode changes on this physical port may reconnect for this session.");
             await RefreshLocalAsync();
@@ -275,25 +373,14 @@ public sealed class ApplicationController : IAsyncDisposable
             if (_shares.TryRemove(busId, out var share))
             {
                 foreach (var item in _outgoingInvites) if (item.Value.BusId == busId) _outgoingInvites.TryRemove(item.Key, out _);
-                // Close all active tunnels before changing a driver's binding; clients may reconnect explicitly to remaining shares.
-                var host = _host; _host = null; if (host is not null) await host.DisposeAsync();
+                // End only this port's sessions. Another device may be in the middle of a flash.
+                if (_host is not null) await _host.RevokeAsync(busId);
+                try { await WaitForReleaseAsync([busId]); }
+                catch (Exception ex) { Log($"Could not confirm that USB port {busId} was released: {ex.Message}"); }
                 foreach (var guid in share.OwnedGuids.Keys)
                 {
-                    try { await Engine.MutateHostAsync("unbind", "--guid", guid); _ownedBindings.TryRemove(guid, out _); }
+                    try { await RemoveBindingAsync(guid); }
                     catch (Exception ex) { Log($"Could not remove the session driver binding for {busId}: {ex.Message}"); }
-                }
-                if (host is not null)
-                {
-                    try
-                    {
-                        if (Vpn is null || SharingTarget is null) throw new IOException("Radmin VPN or receiver is no longer available.");
-                        _host = new SecureHost(Vpn.Address, _certificate, _secret, ListAuthorizedAsync, AuthorizeAsync, Log, SharingTarget, ClaimInvitation, ReturnToHostAsync);
-                    }
-                    catch (Exception ex)
-                    {
-                        Log($"Sharing listener could not restart after revoking {busId}: {ex.Message}. Sharing stopped.");
-                        await StopSharingCoreAsync();
-                    }
                 }
                 Log($"Revoked sharing authorization for USB port {busId}.");
             }
@@ -301,21 +388,32 @@ public sealed class ApplicationController : IAsyncDisposable
         }
         finally { _actions.Release(); }
     }
-    private async Task FollowSharedPortsAsync()
+    private async Task FollowSharedPortsAsync(IReadOnlyList<LocalUsbDevice> snapshot)
+    {
+        var changed = false;
+        foreach (var pair in _shares)
+            if (snapshot.Any(d => d.BusId == pair.Key && d.InstanceId == pair.Value.InstanceId)) pair.Value.LastSeen = DateTime.UtcNow;
+            else changed = true;
+        // Rebinding must not race a revoke: it could bind a port the user just took back.
+        if (!changed || !await _actions.WaitAsync(0)) return;
+        try { await FollowChangedPortsAsync(); }
+        finally { _actions.Release(); }
+    }
+    private async Task FollowChangedPortsAsync()
     {
         var devices = await Engine.GetLocalDevicesAsync(_stop.Token);
         foreach (var pair in _shares.ToArray())
         {
             var current = devices.FirstOrDefault(d => d.BusId == pair.Key);
-            if (current is null)
+            if (current?.InstanceId == pair.Value.InstanceId)
+            { pair.Value.LastSeen = DateTime.UtcNow; continue; }
+            // Unplugged, or replaced by a device this authorization does not cover.
+            if (current is null || !AutoReconnect || !pair.Value.Android || !IsAndroid(current))
             {
                 if (DateTime.UtcNow - pair.Value.LastSeen > TimeSpan.FromMinutes(2))
-                { _shares.TryRemove(pair.Key, out var ignored); Log($"USB port {pair.Key} authorization expired after two minutes unplugged."); }
+                { _shares.TryRemove(pair.Key, out _); Log($"USB port {pair.Key} authorization expired: the shared device has been absent for two minutes."); }
                 continue;
             }
-            if (current.InstanceId == pair.Value.InstanceId)
-            { pair.Value.LastSeen = DateTime.UtcNow; continue; }
-            if (!AutoReconnect || !pair.Value.Android || !IsAndroid(current)) continue;
             if (!current.IsShared)
             {
                 try { await Engine.MutateHostAsync("bind", "--busid", pair.Key); await RecordBindingAsync(pair.Key, pair.Value); }
@@ -329,10 +427,12 @@ public sealed class ApplicationController : IAsyncDisposable
     {
         var bound = (await Engine.GetLocalDevicesAsync(_stop.Token)).FirstOrDefault(d => d.BusId == busId);
         if (bound is not null && Guid.TryParse(bound.PersistedGuid, out var guid))
-        { var key = guid.ToString(); _ownedBindings[key] = 0; authorization.OwnedGuids[key] = 0; }
+        { var key = guid.ToString(); RememberBinding(key); authorization.OwnedGuids[key] = 0; }
     }
     private static bool IsAndroid(LocalUsbDevice device) => Regex.IsMatch(device.HardwareId,
-        @"^(18d1|04e8|2717|22d9|2a70|0bb4|1004|12d1|2d95|2a45|0fce|05c6|19d2|1782|0e8d):", RegexOptions.IgnoreCase)
+        // Google, Samsung, Xiaomi, Oppo/Realme, OnePlus, HTC, LG, Huawei, Vivo, Meizu, Sony, Qualcomm, ZTE, Unisoc, MediaTek,
+        // Motorola, Nokia/HMD, Amazon, Fairphone, Honor, TCL.
+        @"^(18d1|04e8|2717|22d9|2a70|0bb4|1004|12d1|2d95|2a45|0fce|05c6|19d2|1782|0e8d|22b8|2e04|1949|2ae5|339b|1bbb):", RegexOptions.IgnoreCase)
         || Regex.IsMatch(device.Description, "Android|ADB Interface|Bootloader|Fastboot", RegexOptions.IgnoreCase);
     private async Task<bool> AuthorizeAsync(string busId)
     {
@@ -355,10 +455,12 @@ public sealed class ApplicationController : IAsyncDisposable
     {
         if (_received.Count > 0 && !string.Equals(host, _remoteHost, StringComparison.Ordinal))
             throw new IOException("Disconnect the current peer's devices before changing peers.");
-        var vpn = Discovery.FindVpn() ?? throw new IOException("Connect Radmin VPN before browsing devices.");
+        var vpn = _findVpn() ?? throw new IOException("Connect Radmin VPN before browsing devices.");
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(8));
-        var devices = await SecureProtocol.BrowseAsync(host.Trim(), pairingCode.Trim(), vpn.Address, timeout.Token);
-        _remoteHost = host.Trim(); _remoteCode = pairingCode.Trim(); Vpn = vpn;
+        RemoteUsbDevice[] devices;
+        try { devices = await SecureProtocol.BrowseAsync(host.Trim(), pairingCode.Trim(), vpn.Address, timeout.Token); }
+        catch (Exception ex) when (ex is OperationCanceledException or System.Net.Sockets.SocketException) { throw Unreachable(host.Trim(), ex); }
+        SetRemote(host.Trim(), pairingCode.Trim()); Vpn = vpn;
         RemoteDevices = devices.Select(d => d with { IsConnected = _received.TryGetValue(d.BusId, out var r) && r.State == "Attached" }).ToArray();
         Log($"Authenticated peer {_remoteHost}; {devices.Length} authorized USB port(s) available.");
     }
@@ -396,7 +498,7 @@ public sealed class ApplicationController : IAsyncDisposable
     private async Task AttachAsync(ReceivedDevice received)
     {
         var client = Engine.FindClient() ?? throw new IOException("The USB/IP receiver is missing.");
-        var vpn = Discovery.FindVpn() ?? throw new IOException("Radmin VPN is unavailable.");
+        var vpn = _findVpn() ?? throw new IOException("Radmin VPN is unavailable.");
         received.State = "Connecting"; received.LastAttempt = DateTime.UtcNow;
         received.Tunnel = new DeviceTunnel(received.Host, received.Code, vpn.Address, received.BusId, Log);
         var bridge = received.Tunnel;
@@ -420,7 +522,8 @@ public sealed class ApplicationController : IAsyncDisposable
         return false;
     }
     internal static TimeSpan RetryDelay(int attempts) => TimeSpan.FromSeconds(Math.Min(30, 5 * (1 << Math.Clamp(attempts, 0, 3))));
-    internal static bool RetryAllowed(int attempts) => attempts < 3;
+    private const int MaxRetries = 3;
+    internal static bool RetryAllowed(int attempts) => attempts < MaxRetries;
     private async Task RefreshReceivedAsync()
     {
         var client = Engine.FindClient(); if (client is null) return;
@@ -441,7 +544,7 @@ public sealed class ApplicationController : IAsyncDisposable
                     && received.Tunnel.IsRelayActive && HasImport(ports.Output, received.DriverPort.Value, received.Tunnel.Port, received.BusId))
                 {
                     if (received.State != "Attached") received.StableSince = now;
-                    received.State = "Attached";
+                    received.State = "Attached"; received.UnreachableSince = default;
                     if (received.StableSince != default && now - received.StableSince >= TimeSpan.FromSeconds(30))
                         received.RetryAttempts = 0;
                     try
@@ -468,7 +571,7 @@ public sealed class ApplicationController : IAsyncDisposable
                     if (received.State != "Reconnect paused")
                     {
                         await ReleaseAsync(received);
-                        Log($"Reconnect paused for {received.BusId} after three consecutive unstable imports. Disconnect, check the device/driver and connect again.");
+                        Log($"Reconnect paused for {received.BusId} after repeated failures. Disconnect, check the device/driver and connect again.");
                     }
                     received.State = "Reconnect paused";
                     continue;
@@ -477,7 +580,20 @@ public sealed class ApplicationController : IAsyncDisposable
                 if (now - received.LastAttempt < RetryDelay(received.RetryAttempts)) continue;
                 // During reboot/mode switch the host temporarily stops offering the port.
                 // Attaching then always fails, so wait without consuming a retry attempt.
-                if (!await HostOffersAsync(received))
+                var offer = await HostOffersAsync(received);
+                if (offer is null)
+                {
+                    // The host PC cannot be reached at all. An attach would fail too, so wait instead of using up the retries.
+                    if (received.UnreachableSince == default)
+                    { received.UnreachableSince = now; Log($"Host {received.Host} is unreachable; waiting for it to return for {received.BusId}."); }
+                    received.State = "Waiting for host";
+                    received.LastAttempt = now.AddSeconds(-RetryDelay(received.RetryAttempts).TotalSeconds + 3);
+                    if (now - received.UnreachableSince < RevokeGrace) continue;
+                    received.UnreachableSince = default; received.RetryAttempts = MaxRetries; // Paused on the next pass.
+                    continue;
+                }
+                received.UnreachableSince = default;
+                if (offer == false)
                 {
                     if (received.MissingSince == default) received.MissingSince = now;
                     received.LastAttempt = now.AddSeconds(-RetryDelay(received.RetryAttempts).TotalSeconds + 3);
@@ -503,7 +619,8 @@ public sealed class ApplicationController : IAsyncDisposable
         finally { _actions.Release(); }
     }
     internal static readonly TimeSpan RevokeGrace = TimeSpan.FromSeconds(150);
-    private async Task<bool> HostOffersAsync(ReceivedDevice received)
+    /// <summary>True: offered. False: the host answered without this port. Null: the host cannot be reached.</summary>
+    private async Task<bool?> HostOffersAsync(ReceivedDevice received)
     {
         try
         {
@@ -512,9 +629,10 @@ public sealed class ApplicationController : IAsyncDisposable
             var devices = await SecureProtocol.BrowseAsync(received.Host, received.Code, vpn.Address, timeout.Token);
             return devices.Any(d => d.BusId == received.BusId);
         }
+        catch (Exception ex) when (ex is IOException or System.Net.Sockets.SocketException or OperationCanceledException) { return null; }
         catch (Exception ex) when (ex is not ObjectDisposedException)
         {
-            // Unknown (network hiccup): let the normal bounded attach attempt decide.
+            // It answered but refused (for example a new sharing session): the bounded attach attempts decide.
             return true;
         }
     }
@@ -530,7 +648,7 @@ public sealed class ApplicationController : IAsyncDisposable
                 Log($"Disconnected USB port {busId}.");
                 try
                 {
-                    var vpn = Discovery.FindVpn() ?? throw new IOException("Radmin VPN unavailable.");
+                    var vpn = _findVpn() ?? throw new IOException("Radmin VPN unavailable.");
                     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
                     await using var reply = await SecureProtocol.OpenAsync(received.Host, received.Code, vpn.Address, new WireRequest("return", "", busId), timeout.Token);
                     Log($"Host confirmed return of USB port {busId}.");
@@ -538,14 +656,15 @@ public sealed class ApplicationController : IAsyncDisposable
                 catch (Exception ex) { Log($"Host return not confirmed for {busId}: {ex.Message}"); }
             }
             RemoteDevices = RemoteDevices.Where(d => d.BusId != busId).ToArray();
-            if (_received.IsEmpty) { _remoteHost = null; _remoteCode = null; RemoteDevices = []; }
+            if (_received.IsEmpty) { SetRemote(null, null); RemoteDevices = []; }
+            else Interlocked.Increment(ref _remoteGeneration);
         }
         finally { _actions.Release(); }
     }
     private async Task<bool> ReturnToHostAsync(string busId)
     {
-        // Do not await a host disposal from its own TLS request.
-        if (!await _actions.WaitAsync(0)) return false;
+        // Never wait indefinitely: a host disposal holds this lock while it waits for this very request.
+        if (!await _actions.WaitAsync(TimeSpan.FromSeconds(2))) return false;
         try
         {
             if (!_shares.TryGetValue(busId, out var share)) return true;
@@ -559,10 +678,7 @@ public sealed class ApplicationController : IAsyncDisposable
             _shares.TryRemove(busId, out _);
             foreach (var item in _outgoingInvites) if (item.Value.BusId == busId) _outgoingInvites.TryRemove(item.Key, out _);
             foreach (var guid in share.OwnedGuids.Keys)
-            {
-                await Engine.MutateHostAsync("unbind", "--guid", guid);
-                _ownedBindings.TryRemove(guid, out _);
-            }
+                await RemoveBindingAsync(guid);
             await RefreshLocalAsync();
             Log($"USB port {busId} returned to the physical host; owned bindings removed.");
             return true;
@@ -608,19 +724,21 @@ public sealed class ApplicationController : IAsyncDisposable
     public async Task<string> RunDiagnosticsAsync()
     {
         var report = new StringBuilder();
-        report.AppendLine($"UU USB Redirector 0.1.0 · {DateTimeOffset.Now:O}");
+        report.AppendLine($"UU USB Redirector {Version} · {DateTimeOffset.Now:O}");
         report.AppendLine("Release status: hardware validation pending. No flashing/unlocking commands are run.");
         report.AppendLine($"Windows: {Environment.OSVersion}; 64-bit: {Environment.Is64BitOperatingSystem}");
-        report.AppendLine($"Radmin: {Discovery.FindVpn()?.Address ?? "unavailable"}");
+        report.AppendLine($"Radmin: {_findVpn()?.Address ?? "unavailable"}");
         report.AppendLine($"Host engine: {Engine.FindHost() ?? "not installed"}");
         report.AppendLine($"Receiver engine: {Engine.FindClient() ?? "not installed"}");
-        try { FirewallSafety.Verify(); report.AppendLine("Raw USB/IP firewall protection: verified"); }
+        try { _verifyFirewall(); report.AppendLine("Raw USB/IP firewall protection: verified"); }
         catch (Exception ex) { report.AppendLine("Raw USB/IP firewall protection: " + ex.Message); }
-        foreach (var item in new[] { ("adb.exe", new[] { "devices", "-l" }), ("fastboot.exe", new[] { "devices" }),
-            ("pnputil.exe", new[] { "/enum-devices", "/connected", "/class", "AndroidUsbDeviceClass" }) })
+        // Full paths only: this process is elevated and must not run whatever PATH happens to contain.
+        foreach (var item in new[] { (Engine.FindAndroidTool("adb"), "adb", new[] { "devices", "-l" }), (Engine.FindAndroidTool("fastboot"), "fastboot", new[] { "devices" }),
+            (Path.Combine(Environment.SystemDirectory, "pnputil.exe"), "pnputil", new[] { "/enum-devices", "/connected", "/class", "AndroidUsbDeviceClass" }) })
         {
-            report.AppendLine($"\n> {item.Item1} {string.Join(' ', item.Item2)}");
-            try { var result = await Engine.RunAsync(item.Item1, item.Item2, 10); report.AppendLine($"Exit {result.ExitCode}\n{result.Output}"); }
+            report.AppendLine($"\n> {item.Item2} {string.Join(' ', item.Item3)}");
+            if (item.Item1 is null) { report.AppendLine("Not installed with USB Relay (optional on a sharing PC)."); continue; }
+            try { var result = await Engine.RunAsync(item.Item1, item.Item3, 10); report.AppendLine($"Exit {result.ExitCode}\n{result.Output}"); }
             catch (Exception ex) { report.AppendLine(ex.Message); }
         }
         var path = Path.Combine(Storage.Logs, $"diagnostics-{DateTime.Now:yyyyMMdd-HHmmss}.txt");
@@ -660,7 +778,7 @@ public sealed class ApplicationController : IAsyncDisposable
         public DeviceTunnel? Tunnel;
         public int? DriverPort;
         public long? LatencyMs;
-        public DateTime LastAttempt, StableSince, MissingSince;
+        public DateTime LastAttempt, StableSince, MissingSince, UnreachableSince;
         public int RetryAttempts;
     }
 }

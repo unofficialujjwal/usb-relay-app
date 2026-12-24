@@ -19,7 +19,6 @@ public partial class MainWindow
     private readonly Dictionary<string, DateTime> _missingSince = new(StringComparer.OrdinalIgnoreCase);
     private bool _readinessBusy;
     private bool _historyInitialized;
-    private string _toolsLabel = "Checking Android tools";
     private const int TrayCallback = 0x8000 + 0x61;
     private uint _taskbarCreated;
     private IntPtr _trayIcon;
@@ -31,7 +30,7 @@ public partial class MainWindow
     private void InitializeRelayExperience()
     {
         LoadRelayHistory();
-        _readinessTimer.Tick += async (_, _) => await ProbeAndroidAsync();
+        _readinessTimer.Tick += async (_, _) => { await CheckSetupAsync(); await ProbeAndroidAsync(); };
         _readinessTimer.Start();
         _ = ProbeAndroidAsync();
         InitializeTray();
@@ -45,7 +44,7 @@ public partial class MainWindow
                 ? string.Join(Environment.NewLine, File.ReadLines(HistoryPath).TakeLast(60))
                 : "No connections recorded yet.";
         }
-        catch (IOException) { _state.HistoryText = "History is currently unavailable."; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _state.HistoryText = "History is currently unavailable."; }
     }
 
     private void RecordHistory(string message)
@@ -81,28 +80,12 @@ public partial class MainWindow
         _historyInitialized = true;
     }
 
-    private static string? FindAndroidTool(string name)
-    {
-        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
-        foreach (var folder in new[] { Path.Combine(AppContext.BaseDirectory, "platform-tools"),
-            Path.Combine(programFiles, "Android-Platform-Tools"), Path.Combine(programFiles, "Android", "platform-tools") })
-        {
-            var path = Path.Combine(folder, name + ".exe");
-            if (File.Exists(path)) return path;
-        }
-        return null;
-    }
-
     private async Task ProbeAndroidAsync()
     {
         if (_closing || _readinessBusy) return;
         _readinessBusy = true;
         try
         {
-            var adb = FindAndroidTool("adb");
-            var fastboot = FindAndroidTool("fastboot");
-            _toolsLabel = adb is not null && fastboot is not null ? "ADB + Fastboot tools found"
-                : adb is not null ? "Fastboot tools missing" : fastboot is not null ? "ADB tools missing" : "Android tools optional on sharing PC";
             // Do not open ADB/Fastboot endpoints from the background. The external
             // servicing tool must have exclusive access; enumeration alone is not readiness.
             var results = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -153,6 +136,8 @@ public partial class MainWindow
             foreach (var pair in results) _androidReadiness[pair.Key] = pair.Value;
             if (!_closing && !_state.IsBusy) SynchronizeState();
         }
+        // Runs from a timer: an escaping device-query fault would open a dialog every five seconds.
+        catch (Exception ex) { if (!_closing) ReportBackground(ex); }
         finally { _readinessBusy = false; }
     }
 
@@ -172,11 +157,12 @@ public partial class MainWindow
         Hide(); ShowInTaskbar = false;
     }
 
-    private void RestoreRelayWindow()
+    internal void RestoreRelayWindow()
     {
+        if (_closing) return;
         ShowInTaskbar = true;
         Show();
-        WindowState = WindowState.Normal;
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
         Activate();
     }
 
@@ -188,6 +174,10 @@ public partial class MainWindow
             if (_traySource is null) return;
             _traySource.AddHook(TrayHook);
             _taskbarCreated = RegisterWindowMessage("TaskbarCreated");
+            // This window is elevated, so Windows drops these messages from the normal-privilege shell unless
+            // allowed. Without them the tray icon never returns after an Explorer restart.
+            ChangeWindowMessageFilterEx(_traySource.Handle, _taskbarCreated, 1, IntPtr.Zero);
+            ChangeWindowMessageFilterEx(_traySource.Handle, TrayCallback, 1, IntPtr.Zero);
         }
         if (_trayIcon == IntPtr.Zero)
         {
@@ -205,6 +195,14 @@ public partial class MainWindow
         _trayAdded = Shell_NotifyIcon(0, ref data);
     }
 
+    private void NotifyTray(string title, string text)
+    {
+        if (!_trayAdded) return;
+        var data = TrayData();
+        data.uFlags = 0x10; /* NIF_INFO */ data.szInfoTitle = title; data.szInfo = text; data.dwInfoFlags = 1;
+        Shell_NotifyIcon(1, ref data);
+    }
+
     private NotifyIconData TrayData() => new() {
         cbSize = (uint)Marshal.SizeOf<NotifyIconData>(), hWnd = _traySource?.Handle ?? IntPtr.Zero,
         uID = 1, uFlags = 7, uCallbackMessage = TrayCallback, hIcon = _trayIcon,
@@ -217,13 +215,14 @@ public partial class MainWindow
         if (msg != TrayCallback) return IntPtr.Zero;
         switch ((int)lParam.ToInt64())
         {
-            case 0x0203: RestoreRelayWindow(); break;
+            case 0x0202 or 0x0203 or 0x0405 /* click, double click, notification click */: RestoreRelayWindow(); break;
             case 0x0205:
+                SetForegroundWindow(hwnd); // Otherwise the menu does not close when clicking elsewhere.
                 _trayMenu = new ContextMenu { Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
                 var open = new MenuItem { Header = "Open USB Relay" };
                 open.Click += (_, _) => RestoreRelayWindow();
                 var exit = new MenuItem { Header = "Exit and disconnect" };
-                exit.Click += (_, _) => { RestoreRelayWindow(); Close(); };
+                exit.Click += (_, _) => { _exitConfirmed = true; RestoreRelayWindow(); Close(); };
                 _trayMenu.Items.Add(open); _trayMenu.Items.Add(exit); _trayMenu.IsOpen = true;
                 break;
         }
@@ -252,6 +251,8 @@ public partial class MainWindow
     }
     [DllImport("shell32.dll", CharSet=CharSet.Unicode)] private static extern bool Shell_NotifyIcon(uint message, ref NotifyIconData data);
     [DllImport("shell32.dll", CharSet=CharSet.Unicode)] private static extern uint ExtractIconEx(string file, int index, IntPtr[] large, IntPtr[] small, uint count);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool ChangeWindowMessageFilterEx(IntPtr window, uint message, uint action, IntPtr status);
     [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr icon);
     [DllImport("user32.dll", CharSet=CharSet.Unicode)] private static extern uint RegisterWindowMessage(string message);
 }

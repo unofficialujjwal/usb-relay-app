@@ -22,6 +22,10 @@
    <Setter Property="MinHeight" Value="30"/><Setter Property="MinWidth" Value="72"/><Setter Property="Padding" Value="12,5"/><Setter Property="FontSize" Value="12"/><Setter Property="Background" Value="#234D9CF4"/><Setter Property="Foreground" Value="#B7D7FF"/><Setter Property="BorderBrush" Value="#435FA4FF"/>
    <Style.Triggers><DataTrigger Binding="{Binding Active}" Value="True"><Setter Property="Background" Value="#30F28B95"/><Setter Property="BorderBrush" Value="#45F28B95"/><Setter Property="Foreground" Value="#F6A5AE"/></DataTrigger></Style.Triggers>
   </Style>
+  <Style x:Key="PillButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+   <Setter Property="MinHeight" Value="20"/><Setter Property="MinWidth" Value="0"/><Setter Property="Padding" Value="10,2"/><Setter Property="Margin" Value="9,0,0,0"/><Setter Property="FontSize" Value="11"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Background" Value="#334D9CF4"/><Setter Property="Foreground" Value="#B7D7FF"/><Setter Property="BorderBrush" Value="#435FA4FF"/><Setter Property="VerticalAlignment" Value="Center"/>
+   <Style.Triggers><Trigger Property="Content" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers>
+  </Style>
   <BooleanToVisibilityConverter x:Key="BoolVis"/>
   <DataTemplate x:Key="LocalDeviceTemplate">
    <Border Style="{StaticResource GlassDeviceRow}" MouseEnter="DeviceRowEnter" MouseLeave="DeviceRowLeave" Padding="9,9" Margin="0,0,3,0" Opacity="0">
@@ -38,10 +42,10 @@
      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
       <TextBlock Text="{Binding Description}" FontWeight="SemiBold" FontSize="14" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"></TextBlock>
       <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="#A4AAB7" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-      <StackPanel Orientation="Horizontal" Margin="0,3,0,0" Visibility="{Binding HasExtra, Converter={StaticResource BoolVis}}">
+      <DockPanel Margin="0,3,0,0" Visibility="{Binding HasExtra, Converter={StaticResource BoolVis}}">
        <TextBlock FontSize="11" Visibility="{Binding HasSignal, Converter={StaticResource BoolVis}}" Margin="0,0,6,0" VerticalAlignment="Center" FontFamily="Segoe UI Symbol"><Run Text="{Binding SignalOn, Mode=OneWay}" Foreground="{Binding SignalForeground}"/><Run Text="{Binding SignalOff, Mode=OneWay}" Foreground="#33FFFFFF"/></TextBlock>
-       <TextBlock Text="{Binding Extra}" FontSize="11" Foreground="#8E97A6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-      </StackPanel>
+       <TextBlock Text="{Binding Extra}" ToolTip="{Binding Extra}" FontSize="11" Foreground="#8E97A6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      </DockPanel>
      </StackPanel>
      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
       <Border CornerRadius="9" Padding="8,3" Margin="0,0,8,0" Background="{Binding BadgeBackground}" VerticalAlignment="Center">
@@ -51,16 +55,17 @@
      </StackPanel>
      <Grid Grid.Row="1" Grid.ColumnSpan="3" Height="2" Margin="0,8,0,0" ClipToBounds="True" Visibility="{Binding Busy, Converter={StaticResource BoolVis}}">
       <Border Background="#14FFFFFF" CornerRadius="1"/>
-      <Border Width="90" HorizontalAlignment="Left" CornerRadius="1">
+      <Border x:Name="BusyBar" Width="90" HorizontalAlignment="Left" CornerRadius="1">
        <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00539BF5" Offset="0"/><GradientStop Color="#CC7DB6FF" Offset=".5"/><GradientStop Color="#00539BF5" Offset="1"/></LinearGradientBrush></Border.Background>
        <Border.RenderTransform><TranslateTransform X="-90"/></Border.RenderTransform>
-       <Border.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard><Storyboard RepeatBehavior="Forever">
-        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-90" To="520" Duration="0:0:1.3"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-       </Storyboard></BeginStoryboard></EventTrigger></Border.Triggers>
       </Border>
      </Grid>
     </Grid>
    </Border>
+   <DataTemplate.Triggers>
+    <!-- Runs only while the bar is visible; an endless animation on a collapsed element still keeps the render thread busy. -->
+    <DataTrigger Binding="{Binding Busy}" Value="True"><DataTrigger.EnterActions><BeginStoryboard x:Name="BusyClock"><Storyboard RepeatBehavior="Forever"><DoubleAnimation Storyboard.TargetName="BusyBar" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-90" To="520" Duration="0:0:1.3"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></DataTrigger.EnterActions><DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="BusyClock"/></DataTrigger.ExitActions></DataTrigger>
+   </DataTemplate.Triggers>
   </DataTemplate>
   <DataTemplate x:Key="RemoteDeviceTemplate">
    <Border Style="{StaticResource GlassDeviceRow}" MouseEnter="DeviceRowEnter" MouseLeave="DeviceRowLeave" Padding="9,9" Margin="0,0,3,0" Opacity="0">
@@ -77,10 +82,10 @@
      <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,8,0">
       <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip="{Binding Description}"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Setter Property="FontSize" Value="14"/><Style.Triggers><DataTrigger Binding="{Binding Active}" Value="True"><Setter Property="FontSize" Value="15.5"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
       <TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="#A4AAB7" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
-      <StackPanel Orientation="Horizontal" Margin="0,3,0,0" Visibility="{Binding HasExtra, Converter={StaticResource BoolVis}}">
+      <DockPanel Margin="0,3,0,0" Visibility="{Binding HasExtra, Converter={StaticResource BoolVis}}">
        <TextBlock FontSize="11" Visibility="{Binding HasSignal, Converter={StaticResource BoolVis}}" Margin="0,0,6,0" VerticalAlignment="Center" FontFamily="Segoe UI Symbol"><Run Text="{Binding SignalOn, Mode=OneWay}" Foreground="{Binding SignalForeground}"/><Run Text="{Binding SignalOff, Mode=OneWay}" Foreground="#33FFFFFF"/></TextBlock>
-       <TextBlock Text="{Binding Extra}" FontSize="11" Foreground="#8E97A6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-      </StackPanel>
+       <TextBlock Text="{Binding Extra}" ToolTip="{Binding Extra}" FontSize="11" Foreground="#8E97A6" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      </DockPanel>
      </StackPanel>
      <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
       <Border CornerRadius="9" Padding="8,3" Margin="0,0,8,0" Background="{Binding BadgeBackground}" VerticalAlignment="Center">
@@ -90,16 +95,17 @@
      </StackPanel>
      <Grid Grid.Row="1" Grid.ColumnSpan="3" Height="2" Margin="0,8,0,0" ClipToBounds="True" Visibility="{Binding Busy, Converter={StaticResource BoolVis}}">
       <Border Background="#14FFFFFF" CornerRadius="1"/>
-      <Border Width="90" HorizontalAlignment="Left" CornerRadius="1">
+      <Border x:Name="BusyBar" Width="90" HorizontalAlignment="Left" CornerRadius="1">
        <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00539BF5" Offset="0"/><GradientStop Color="#CC7DB6FF" Offset=".5"/><GradientStop Color="#00539BF5" Offset="1"/></LinearGradientBrush></Border.Background>
        <Border.RenderTransform><TranslateTransform X="-90"/></Border.RenderTransform>
-       <Border.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard><Storyboard RepeatBehavior="Forever">
-        <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-90" To="520" Duration="0:0:1.3"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-       </Storyboard></BeginStoryboard></EventTrigger></Border.Triggers>
       </Border>
      </Grid>
     </Grid>
    </Border>
+   <DataTemplate.Triggers>
+    <!-- Runs only while the bar is visible; an endless animation on a collapsed element still keeps the render thread busy. -->
+    <DataTrigger Binding="{Binding Busy}" Value="True"><DataTrigger.EnterActions><BeginStoryboard x:Name="BusyClock"><Storyboard RepeatBehavior="Forever"><DoubleAnimation Storyboard.TargetName="BusyBar" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-90" To="520" Duration="0:0:1.3"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></DataTrigger.EnterActions><DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="BusyClock"/></DataTrigger.ExitActions></DataTrigger>
+   </DataTemplate.Triggers>
   </DataTemplate>
   <Style x:Key="SegmentTab" TargetType="TabItem">
    <Setter Property="Foreground" Value="#B6BECC"/><Setter Property="Padding" Value="16,7"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Cursor" Value="Hand"/>
@@ -131,20 +137,10 @@
     <Button Style="{StaticResource ToolbarButton}" Margin="6,0,0,0" Click="Tray_Click" ToolTip="Hide to system tray (USB sessions keep running)" AutomationProperties.Name="Hide to system tray"><Viewbox Width="19" Height="19"><Canvas Width="24" Height="24"><Path Data="M 12,3 V 13 M 8,9 L 12,13 L 16,9 M 3,15 V 20 Q 3,21 4,21 H 20 Q 21,21 21,20 V 15 M 3,15 H 8 L 10,17 H 14 L 16,15 H 21" Stroke="#DDE3ED" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button><Button Style="{StaticResource ToolbarButton}" Margin="6,0,0,0" Click="SettingsNav_Click" ToolTip="Settings" AutomationProperties.Name="Settings"><Viewbox Width="19" Height="19" Margin="0" VerticalAlignment="Center" HorizontalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M 9.7,3 H 14.3 L 14.9,5.7 L 17.2,7 L 19.8,6.2 L 22,10 L 20,11.9 V 12.1 L 22,14 L 19.8,17.8 L 17.2,17 L 14.9,18.3 L 14.3,21 H 9.7 L 9.1,18.3 L 6.8,17 L 4.2,17.8 L 2,14 L 4,12.1 V 11.9 L 2,10 L 4.2,6.2 L 6.8,7 L 9.1,5.7 Z M 15.5,12 A 3.5,3.5 0 1 1 8.5,12 A 3.5,3.5 0 1 1 15.5,12" Stroke="#DDE3ED" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button>
    </StackPanel>
   </Grid>
-  <Grid Grid.Row="2" Visibility="Collapsed" Margin="0,0,0,16">
-   <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-   <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-    <Ellipse Width="7" Height="7" Fill="{Binding VpnIndicator}" Margin="0,0,7,0" VerticalAlignment="Center"/>
-    <TextBlock Text="{Binding VpnLabel}" FontSize="12" FontWeight="SemiBold" Foreground="#DAE8E1"/>
-    <TextBlock Text=" · " Foreground="#536075" Margin="4,0"/>
-    <TextBlock Text="{Binding VpnAddress}" Foreground="#B2BAC8" FontSize="12"/>
-   </StackPanel>
-   <StackPanel Grid.Column="1" Orientation="Horizontal"><Ellipse Width="6" Height="6" Fill="{Binding DriverIndicator}" VerticalAlignment="Center" Margin="0,0,6,0"/><TextBlock Text="{Binding DriverLabel}" Foreground="#B2BAC8" FontSize="12"/></StackPanel>
-  </Grid>
   <TabControl Grid.Row="3" x:Name="ModeTabs" SelectedIndex="0" ItemContainerStyle="{StaticResource SegmentTab}" SelectionChanged="ModeChanged">
    <TabControl.Template><ControlTemplate TargetType="TabControl">
     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center"><StackPanel Orientation="Horizontal"><Ellipse Width="7" Height="7" Fill="{Binding VpnIndicator}" Margin="0,0,7,0"/><TextBlock Text="{Binding VpnLabel}" FontSize="12" FontWeight="SemiBold" Foreground="#E1EAE4"/><TextBlock Text=" · " Foreground="#758092" Margin="4,0"/><TextBlock Text="{Binding VpnAddress}" Foreground="#B2BAC8" FontSize="12"/></StackPanel><StackPanel Orientation="Horizontal" Margin="0,4,0,0"><Ellipse Width="5" Height="5" Fill="{Binding DriverIndicator}" Margin="1,0,8,0"/><TextBlock Text="{Binding DriverLabel}" Foreground="#AAB1BE" FontSize="11"/></StackPanel></StackPanel><Border Grid.Column="1" Background="#26000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="20" Padding="4" Width="300">
+     <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel VerticalAlignment="Center"><StackPanel Orientation="Horizontal"><Ellipse Width="7" Height="7" Fill="{Binding VpnIndicator}" Margin="0,0,7,0"/><TextBlock Text="{Binding VpnLabel}" FontSize="12" FontWeight="SemiBold" Foreground="#E1EAE4"/><TextBlock Text=" · " Foreground="#758092" Margin="4,0"><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}"><Style.Triggers><DataTrigger Binding="{Binding VpnAddress}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock><TextBlock Text="{Binding VpnAddress}" Foreground="#B2BAC8" FontSize="12"/><Button Content="{Binding VpnButton}" Click="VpnAction_Click" Style="{StaticResource PillButton}" AutomationProperties.Name="Set up Radmin VPN"/></StackPanel><StackPanel Orientation="Horizontal" Margin="0,4,0,0"><Ellipse Width="5" Height="5" Fill="{Binding DriverIndicator}" Margin="1,0,8,0"/><TextBlock Text="{Binding DriverLabel}" Foreground="#AAB1BE" FontSize="11" VerticalAlignment="Center"/><Button Content="{Binding DriverButton}" Click="DriverAction_Click" Style="{StaticResource PillButton}" AutomationProperties.Name="Install or repair drivers"/></StackPanel></StackPanel><Border Grid.Column="1" Background="#26000000" BorderBrush="#1CFFFFFF" BorderThickness="1" CornerRadius="20" Padding="4" Width="300">
  <Grid x:Name="LiquidTrack" ClipToBounds="True" MouseEnter="LiquidEnter" MouseLeave="LiquidLeave" PreviewMouseLeftButtonDown="LiquidPress" PreviewMouseLeftButtonUp="LiquidRelease">
   <Border x:Name="SegmentPill" HorizontalAlignment="Left" Width="145" CornerRadius="15" BorderThickness="1" IsHitTestVisible="False" RenderTransformOrigin=".5,.5">
    <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint=".2,1"><GradientStop Color="#29F4FAFF" Offset="0"/><GradientStop Color="#14E0ECFF" Offset=".47"/><GradientStop Color="#2DC4D9F5" Offset="1"/></LinearGradientBrush></Border.Background>
@@ -201,7 +197,7 @@
      <Border Grid.Column="2" Background="Transparent" Padding="16,14,12,10">
       <Grid>
        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-       <StackPanel Margin="2,0,2,10"><DockPanel><TextBlock DockPanel.Dock="Right" Text="{Binding LocalRows.Count, StringFormat={}{0} devices}" Style="{StaticResource SmallText}"/><TextBlock Text="USB devices" FontSize="16" FontWeight="SemiBold"/></DockPanel><TextBlock x:Name="ShareHint" Text="Select a receiver, then share a device" FontSize="11" Foreground="#B8C1CF" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
+       <StackPanel Margin="2,0,2,10"><DockPanel><TextBlock DockPanel.Dock="Right" ><TextBlock.Style><Style TargetType="TextBlock" BasedOn="{StaticResource SmallText}"><Setter Property="Text" Value="{Binding LocalRows.Count, StringFormat={}{0} devices}"/><Style.Triggers><DataTrigger Binding="{Binding LocalRows.Count}" Value="1"><Setter Property="Text" Value="1 device"/></DataTrigger></Style.Triggers></Style></TextBlock.Style></TextBlock><TextBlock Text="USB devices" FontSize="16" FontWeight="SemiBold"/></DockPanel><TextBlock x:Name="ShareHint" Text="Select a receiver, then share a device" FontSize="11" Foreground="#B8C1CF" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/></StackPanel>
        <Grid Grid.Row="1">
         <ScrollViewer x:Name="UsbScroll" Style="{StaticResource SlimScroll}" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" PanningMode="None" CanContentScroll="False">
          <ItemsControl ItemsSource="{Binding LocalRows}" ItemTemplate="{StaticResource LocalDeviceTemplate}"/>
@@ -253,13 +249,10 @@
              <Border.RenderTransform><ScaleTransform ScaleX="{Binding Remaining}"/></Border.RenderTransform>
              <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#7DB6FF"/><Style.Triggers><DataTrigger Binding="{Binding Expiring}" Value="True"><Setter Property="Background" Value="#F0A848"/></DataTrigger><DataTrigger Binding="{Binding Accepting}" Value="True"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers></Style></Border.Style>
             </Border>
-            <Border Width="110" HorizontalAlignment="Left" CornerRadius="1.5">
+            <Border x:Name="AcceptBar" Width="110" HorizontalAlignment="Left" CornerRadius="1.5">
              <Border.Style><Style TargetType="Border"><Setter Property="Visibility" Value="Collapsed"/><Style.Triggers><DataTrigger Binding="{Binding Accepting}" Value="True"><Setter Property="Visibility" Value="Visible"/></DataTrigger></Style.Triggers></Style></Border.Style>
              <Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,0"><GradientStop Color="#00539BF5" Offset="0"/><GradientStop Color="#FF8CC2FF" Offset=".5"/><GradientStop Color="#00539BF5" Offset="1"/></LinearGradientBrush></Border.Background>
              <Border.RenderTransform><TranslateTransform X="-110"/></Border.RenderTransform>
-             <Border.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard><Storyboard RepeatBehavior="Forever">
-              <DoubleAnimation Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-110" To="520" Duration="0:0:1.2"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
-             </Storyboard></BeginStoryboard></EventTrigger></Border.Triggers>
             </Border>
            </Grid>
            <DockPanel>
@@ -273,6 +266,10 @@
            </DockPanel>
           </StackPanel>
          </Border>
+   <DataTemplate.Triggers>
+    <!-- Runs only while the bar is visible; an endless animation on a collapsed element still keeps the render thread busy. -->
+    <DataTrigger Binding="{Binding Accepting}" Value="True"><DataTrigger.EnterActions><BeginStoryboard x:Name="AcceptClock"><Storyboard RepeatBehavior="Forever"><DoubleAnimation Storyboard.TargetName="AcceptBar" Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)" From="-110" To="520" Duration="0:0:1.2"><DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation></Storyboard></BeginStoryboard></DataTrigger.EnterActions><DataTrigger.ExitActions><StopStoryboard BeginStoryboardName="AcceptClock"/></DataTrigger.ExitActions></DataTrigger>
+   </DataTemplate.Triggers>
         </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
        </StackPanel>
       </Border>
@@ -307,15 +304,33 @@
      <StackPanel Margin="0,0,3,0">
       <DockPanel Margin="0,0,0,10"><Button DockPanel.Dock="Right" Content="Back" Click="BackNav_Click" Margin="10,0,0,0"/><TextBlock Text="Settings &amp; diagnostics" FontSize="19" FontWeight="SemiBold"/></DockPanel>
       <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
+       <StackPanel>
+        <DockPanel><Button DockPanel.Dock="Right" Content="Check again" Click="CheckSetup_Click"/><TextBlock Text="Drivers and setup" Style="{StaticResource StepTitle}" VerticalAlignment="Center"/></DockPanel>
+        <Border CornerRadius="10" Padding="11,8" Margin="0,10,0,4">
+         <Border.Style><Style TargetType="Border"><Setter Property="Background" Value="#1CF0A848"/><Style.Triggers><DataTrigger Binding="{Binding DriversReady}" Value="True"><Setter Property="Background" Value="#1C44C08A"/></DataTrigger></Style.Triggers></Style></Border.Style>
+         <DockPanel><Ellipse DockPanel.Dock="Left" Width="7" Height="7" Fill="{Binding DriverIndicator}" Margin="0,0,9,0"/><TextBlock Text="{Binding SetupSummary}" FontSize="12" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/></DockPanel>
+        </Border>
+        <ItemsControl ItemsSource="{Binding SetupRows}" Focusable="False"><ItemsControl.ItemTemplate><DataTemplate>
+         <Border BorderBrush="#12FFFFFF" BorderThickness="0,0,0,1" Padding="2,9">
+          <DockPanel>
+           <Button DockPanel.Dock="Right" Content="{Binding Button}" Click="SetupRow_Click" Style="{StaticResource DeviceButton}" Margin="8,0,0,0" VerticalAlignment="Center" Visibility="{Binding HasButton, Converter={StaticResource BoolVis}}" AutomationProperties.Name="{Binding AccessibleAction}"/>
+           <Border DockPanel.Dock="Right" CornerRadius="9" Padding="8,3" Background="{Binding BadgeBackground}" VerticalAlignment="Center"><TextBlock Text="{Binding Badge}" Foreground="{Binding BadgeForeground}" FontSize="11" FontWeight="SemiBold"/></Border>
+           <StackPanel Margin="0,0,10,0"><TextBlock Text="{Binding Title}" FontWeight="SemiBold"/><TextBlock Text="{Binding Detail}" FontSize="11.5" Foreground="#A4AAB7" Margin="0,2,0,0" TextWrapping="Wrap"/></StackPanel>
+          </DockPanel>
+         </Border>
+        </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+       </StackPanel>
+      </Border>
+      <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
        <StackPanel><TextBlock Text="Connection" Style="{StaticResource StepTitle}"/>
         <CheckBox Content="Reconnect after USB mode changes" IsChecked="{Binding AutoReconnect, Mode=TwoWay}" Margin="0,12,0,4"/>
         <TextBlock Text="Follows an authorized physical USB port during Android mode changes. Unplugged ports expire after two minutes." Style="{StaticResource SmallText}"/>
        </StackPanel>
       </Border>
       <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
-       <StackPanel><TextBlock Text="Drivers and troubleshooting" Style="{StaticResource StepTitle}"/>
+       <StackPanel><TextBlock Text="Troubleshooting" Style="{StaticResource StepTitle}"/>
         <TextBlock Text="USB Relay runs as administrator. Diagnostics do not flash or unlock devices." Style="{StaticResource SmallText}" Margin="0,6,0,12"/>
-        <WrapPanel><Button Content="Driver setup" Click="Setup_Click" Margin="0,0,8,5"/><Button Content="Run diagnostics" Click="Diagnostics_Click" Margin="0,0,0,5"/></WrapPanel>
+        <WrapPanel><Button Content="Run diagnostics" Click="Diagnostics_Click" Margin="0,0,0,5"/></WrapPanel>
         <Expander Header="Connection log" Foreground="#B5BFCD" Margin="0,12,0,0">
          <StackPanel Margin="0,8,0,0"><TextBox x:Name="LogOutput" Text="{Binding LogText, Mode=OneWay}" IsReadOnly="True" Height="145" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11" TextChanged="LogOutput_TextChanged"/>
           <WrapPanel Margin="0,7,0,0"><Button Content="Open logs" Click="OpenLogs_Click" Margin="0,0,8,0"/><Button Content="Copy log" Click="CopyLog_Click"/></WrapPanel>
@@ -327,7 +342,7 @@
        <StackPanel><DockPanel><Button DockPanel.Dock="Right" Content="Open history" Click="OpenHistory_Click"/><TextBlock Text="Connection history" Style="{StaticResource StepTitle}" VerticalAlignment="Center"/></DockPanel>
         <TextBox Text="{Binding HistoryText, Mode=OneWay}" IsReadOnly="True" Height="110" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" FontFamily="Consolas" FontSize="11" Margin="0,9,0,0"/>
        </StackPanel>
-      </Border><TextBlock Text="USB Relay 0.1.0 · Hardware validation pending" Style="{StaticResource SmallText}"/>
+      </Border><TextBlock x:Name="VersionText" Style="{StaticResource SmallText}"/>
      </StackPanel>
     </ScrollViewer>
    </TabItem>

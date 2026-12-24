@@ -359,6 +359,49 @@ await Test("receiver keeps a session through a device reboot window", () => Sync
 {
     Check(ApplicationController.RevokeGrace > TimeSpan.FromMinutes(2), "Receiver must outlast the host's two-minute unplugged share window.");
 }));
+await Test("setup check: missing, damaged, stopped and complete installations are told apart", () => Sync(() =>
+{
+    var none = SetupCheck.Inspect(new FakeSetup());
+    Check(none is { Sharing: SetupState.Missing, Receiving: SetupState.Missing, RadminInstalled: false, DriversReady: false }, "An empty PC was not reported as missing.");
+    var full = new FakeSetup { HostEngine = "h", ClientEngine = "c", HostListening = true, AndroidDriverStaged = true, Radmin = (true, "r"),
+        Services = ["VBoxUSBMon", "usbipd", "usbip2_ude", "usbip2_filter"], Tools = ["adb", "fastboot"] };
+    Check(SetupCheck.Inspect(full) is { DriversReady: true, RadminInstalled: true, RadminApp: "r" }, "A complete PC was not reported as ready.");
+    Check(SetupCheck.Inspect(full with { HostListening = false }) is { Sharing: SetupState.Stopped, UsbReady: false }, "A stopped service was not noticed.");
+    foreach (var gone in full.Services)
+        Check(!SetupCheck.Inspect(full with { Services = full.Services.Where(s => s != gone).ToArray() }).UsbReady, "A missing driver service was not noticed: " + gone);
+    Check(SetupCheck.Inspect(full with { Tools = ["adb"] }) is { UsbReady: true, AndroidReady: false }, "Missing Fastboot was not noticed.");
+    Check(!SetupCheck.Inspect(full with { AndroidDriverStaged = false }).DriversReady, "A missing Android driver was not noticed.");
+    Check(new Uri(SetupCheck.RadminDownloadPage) is { Scheme: "https", Host: "www.radmin-vpn.com" }, "The download link does not point to the official site.");
+}));
+await Test("remote device lists are sanitized before reaching the UI", () => Sync(() =>
+{
+    var list = ProtocolValidation.SanitizeDevices([new("1-1", null!, null!, false), new("1-1", "duplicate", "", false), null, new(null!, "x", "", false),
+        new("bad", "x", "", false), new("2-2", "Pixel\n8", "18D1:4EE7", false) { Serial = "AB\0C" }]);
+    Check(list.Length == 2 && list[0].Description == "USB device" && list[0].HardwareId == "", "Null metadata or duplicate ports passed through.");
+    Check(list[1].Description == "Pixel8" && list[1].Serial == "ABC", "Control characters passed through.");
+    Check(ProtocolValidation.SanitizeDevices(null).Length == 0, "Missing list was not empty.");
+}));
+await Test("wire transport: negotiated streaming is faster, intact and flushes completely", async () =>
+{
+    async Task<double> Measure(int window)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        await using var link = await DelayedLink.CreateAsync(TimeSpan.FromMilliseconds(50), timeout.Token);
+        await using var a = new RadminWireStream(link.Left); await using var b = new RadminWireStream(link.Right);
+        a.EnableStreaming(window); b.EnableStreaming(window);
+        var payload = RandomNumberGenerator.GetBytes(524288); var received = new byte[payload.Length];
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var reading = b.ReadExactlyAsync(received, timeout.Token).AsTask();
+        for (int offset = 0; offset < payload.Length; offset += 16384) await a.WriteAsync(payload.AsMemory(offset, 16384), timeout.Token);
+        await a.FlushAsync(timeout.Token);
+        Check(reading.IsCompleted || await Task.WhenAny(reading, Task.Delay(500)) == reading, "Flush returned before delivery.");
+        await reading; Check(payload.AsSpan().SequenceEqual(received), "Streamed bytes changed.");
+        return watch.Elapsed.TotalSeconds;
+    }
+    var results = await Task.WhenAll(Measure(0), Measure(RadminWireStream.ReceiveWindow));
+    Console.WriteLine($"INFO 512 KiB over 100 ms RTT: older peer {results[0]:F2} s, negotiated window {results[1]:F2} s.");
+    Check(results[1] * 3 < results[0], "Streaming did not improve throughput.");
+});
 var vpn = Discovery.FindVpn();
 if (vpn is null)
 {
@@ -454,6 +497,71 @@ else
     lock (audit) foreach (var message in audit) Console.WriteLine("TLS AUDIT " + message);
 }
 
+var simulationAddresses = SimulationTests.VpnAddresses();
+bool backendFree; try { using var probe = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 3240); probe.Start(); backendFree = true; } catch (System.Net.Sockets.SocketException) { backendFree = false; }
+if (simulationAddresses.Length < 2 || !backendFree)
+{
+    skipped += 8;
+    Console.WriteLine("SKIP eight two-PC simulations: need two 26.x addresses on a Radmin-named interface and a free TCP 3240 (see HANDOFF.md).");
+}
+else
+{
+    var home = Directory.CreateTempSubdirectory("usb-relay-tests").FullName;
+    Environment.SetEnvironmentVariable("UU_USB_HOME", home);
+    try { await SimulationTests.RunAsync(Test, simulationAddresses); }
+    finally { Directory.Delete(home, true); }
+}
+
 Console.WriteLine($"RESULT: {passed} passed; {failures.Count} failed; {skipped} skipped. Hardware passthrough was not tested.");
 Environment.ExitCode = failures.Count == 0 ? 0 : 1;
 
+internal sealed record FakeSetup : ISetupSource
+{
+    public string? HostEngine { get; init; }
+    public string? ClientEngine { get; init; }
+    public string[] Services { get; init; } = [];
+    public string[] Tools { get; init; } = [];
+    public bool HostListening { get; init; }
+    public bool AndroidDriverStaged { get; init; }
+    public (bool Installed, string? App) Radmin { get; init; }
+    public bool ServiceUsable(string name) => Services.Contains(name);
+    public bool ToolPresent(string name) => Tools.Contains(name);
+}
+
+/// <summary>Two connected loopback streams with a fixed one-way delay.</summary>
+internal sealed class DelayedLink : IAsyncDisposable
+{
+    private readonly System.Net.Sockets.TcpClient[] _sockets;
+    public Stream Left => _sockets[0].GetStream();
+    public Stream Right => _sockets[3].GetStream();
+    private DelayedLink(System.Net.Sockets.TcpClient[] sockets) => _sockets = sockets;
+    public static async Task<DelayedLink> CreateAsync(TimeSpan delay, CancellationToken token)
+    {
+        async Task<(System.Net.Sockets.TcpClient, System.Net.Sockets.TcpClient)> Connected()
+        {
+            using var listener = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0); listener.Start();
+            var client = new System.Net.Sockets.TcpClient { NoDelay = true };
+            await client.ConnectAsync((IPEndPoint)listener.LocalEndpoint, token);
+            var server = await listener.AcceptTcpClientAsync(token); server.NoDelay = true;
+            return (client, server);
+        }
+        var (left, inner1) = await Connected(); var (inner2, right) = await Connected();
+        async Task Forward(Stream from, Stream to)
+        {
+            var queue = System.Threading.Channels.Channel.CreateUnbounded<(long Due, byte[] Data)>();
+            var writer = Task.Run(async () =>
+            {
+                await foreach (var item in queue.Reader.ReadAllAsync(token))
+                { var wait = item.Due - Environment.TickCount64; if (wait > 0) await Task.Delay((int)wait, token); await to.WriteAsync(item.Data, token); }
+            });
+            var buffer = new byte[65536];
+            try { int n; while ((n = await from.ReadAsync(buffer, token)) > 0) queue.Writer.TryWrite((Environment.TickCount64 + (long)delay.TotalMilliseconds, buffer[..n])); }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
+            queue.Writer.TryComplete();
+            try { await writer; } catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException) { }
+        }
+        _ = Forward(inner1.GetStream(), inner2.GetStream()); _ = Forward(inner2.GetStream(), inner1.GetStream());
+        return new([left, inner1, inner2, right]);
+    }
+    public ValueTask DisposeAsync() { foreach (var s in _sockets) s.Dispose(); return ValueTask.CompletedTask; }
+}

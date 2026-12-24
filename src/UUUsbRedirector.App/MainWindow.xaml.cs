@@ -26,12 +26,17 @@ public partial class MainWindow : Window
     private bool _closing;
     private bool _closed;
     private bool _backgroundRefreshing;
+    private bool _exitConfirmed;
+    private bool _keepingAwake;
+    private string _lastBackgroundError = "";
+    private DateTime _lastBackgroundErrorUtc;
 
     public MainWindow()
     {
         InitializeComponent();
         AddHandler(Mouse.PreviewMouseWheelEvent, new MouseWheelEventHandler(HandleWheel), true);
         DataContext = _state;
+        VersionText.Text = $"USB Relay {ApplicationController.Version} · Hardware validation pending";
         _controller.LogMessage += OnControllerLog;
         _state.AutoReconnect = _controller.AutoReconnect;
         _state.PropertyChanged += (_, e) =>
@@ -41,6 +46,7 @@ public partial class MainWindow : Window
         };
         _refreshTimer.Tick += async (_, _) => await RefreshQuietlyAsync();
         _countdownTimer.Tick += (_, _) => { foreach (var view in _state.Invitations) view.Tick(); };
+        Application.Current.SessionEnding += (_, _) => _exitConfirmed = true; // Never block Windows sign-out.
         SourceInitialized += (_, _) =>
         {
             SetNativeAppearance();
@@ -96,8 +102,10 @@ public partial class MainWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        AppendLog("USB Relay 0.1.0. Physical Android passthrough has not yet been validated.");
+        AppendLog($"USB Relay {ApplicationController.Version}. Physical Android passthrough has not yet been validated.");
+        await CheckSetupAsync();
         await RunOperationAsync("Checking Radmin VPN and USB drivers…", async () => await _controller.RefreshAsync(), "Ready. Select a mode to begin.");
+        if (_closing) return; // Closed during the first check: do not restart timers or the tray icon.
         _refreshTimer.Start();
         _countdownTimer.Start();
         InitializeRelayExperience();
@@ -294,7 +302,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            if (!_closing) ReportError(ex);
+            if (!_closing) ReportBackground(ex);
         }
         finally { _backgroundRefreshing = false; }
     }
@@ -319,21 +327,15 @@ public partial class MainWindow : Window
             SynchronizeState();
             SetActivity(completion, "#B4C6DC");
         }
-        catch (Exception ex) { ReportError(ex); if (!_closing) ShowNotice("Operation could not complete", ex.Message, false); }
+        catch (Exception ex) { ReportError(ex); if (!_closing) ShowNotice("Operation could not complete", Explain(ex), false); }
         finally { _state.IsBusy = false; _operationGate.Release(); }
     }
 
     private void SynchronizeState()
     {
+        KeepAwake(_controller.HasActiveSession);
         var vpn = _controller.Vpn;
-        _state.VpnLabel = vpn is null ? "Radmin VPN unavailable" : "Radmin VPN connected";
-        _state.VpnAddress = vpn?.Address ?? "Open Radmin VPN and join your network";
-        _state.VpnIndicator = vpn is null ? "#D9AA69" : "#69BC98";
-        var missing = new List<string>();
-        if (!_controller.HostInstalled) missing.Add("host");
-        if (!_controller.ClientInstalled) missing.Add("receiver");
-        _state.DriverLabel = missing.Count == 0 ? $"USB/IP detected · {_toolsLabel}" : $"Setup needed: {string.Join(" + ", missing)}";
-        _state.DriverIndicator = missing.Count == 0 ? "#A7B5C6" : "#D9AA69";
+        ShowSetup();
         _state.HostingLabel = _controller.IsHosting ? $"Sharing only with {_controller.SharingTarget}" : "Select a receiver, then share a USB device";
         TargetCombo.IsEnabled = true;
         TargetIp.IsEnabled = !_controller.IsHosting;
@@ -342,7 +344,7 @@ public partial class MainWindow : Window
         _state.LocalEmptyTitle = _controller.HostInstalled ? "No USB devices detected" : "Install the USB/IP host driver";
         _state.LocalEmptyDetail = _controller.HostInstalled
             ? "Plug in your Android device. Use Refresh if it does not appear."
-            : "Select Driver setup to configure signed drivers and protected networking.";
+            : "Select Install drivers above to set up the signed drivers and protected networking.";
 
         SyncRows(_state.LocalRows, _controller.LocalDevices.Select(d =>
         {
@@ -390,6 +392,7 @@ public partial class MainWindow : Window
         foreach (var gone in _state.Invitations.Where(v => !v.Accepting && !pending.Any(i => i.Nonce == v.Nonce)).ToArray()) _state.Invitations.Remove(gone);
         foreach (var invite in pending.Where(i => !_state.Invitations.Any(v => v.Nonce == i.Nonce))) _state.Invitations.Add(new InvitationView(invite));
         InviteEmpty.Visibility = _state.Invitations.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (newRequest && (!IsVisible || !IsActive)) NotifyTray("USB request from " + pending[^1].Name, pending[^1].Device + " — open USB Relay to review and accept.");
         if (newRequest && !_controller.IsHosting) { ModeTabs.SelectedIndex = 1; SetActivity("Incoming USB request. Review the sender and accept.", "#9AC8FF"); }
         // Only show peers that have actually responded to live application discovery.
         var peers = vpn is null ? new List<PeerRow>() : _controller.DiscoveredPeers
@@ -426,6 +429,7 @@ public partial class MainWindow : Window
         {
             case null: return ("Available", "idle", false);
             case "Connecting": return ("Connecting", "info", true);
+            case "Waiting for host": return ("Host offline", "warn", true);
             case "Waiting for USB mode": return ("Reconnecting", "warn", true);
             case "Reconnect paused": return ("Paused", "bad", false);
             case "Disconnected": return ("Disconnected", "bad", false);
@@ -533,6 +537,8 @@ public partial class MainWindow : Window
         {
             var devices = _controller.LocalDevices.Where(d => d.IsShared).ToArray();
             if (devices.Length == 0) throw new IOException("Share a USB device first.");
+            devices = devices.Where(d => string.IsNullOrWhiteSpace(d.ClientAddress)).ToArray();
+            if (devices.Length == 0) throw new IOException("Every shared device is already connected to the receiver.");
             foreach (var device in devices) if (!await _controller.InviteReceiverAsync(device.BusId)) throw new IOException("Request could not be sent. Use manual pairing.");
         }, "USB request sent. Waiting for receiver approval.");
     }
@@ -565,54 +571,6 @@ public partial class MainWindow : Window
 
     private async void Diagnostics_Click(object sender, RoutedEventArgs e) =>
         await RunOperationAsync("Running non-destructive USB and Android diagnostics…", async () => AppendLog(await _controller.RunDiagnosticsAsync()), "Diagnostics completed. Review the log for actual results.");
-
-    private async void Setup_Click(object sender, RoutedEventArgs e)
-    {
-        var rebootRequired = false;
-        var completed = false;
-        await RunOperationAsync("Installing signed drivers and firewall rules…", async () =>
-        {
-            var appDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-            var projectDirectory = Path.GetDirectoryName(appDirectory)!;
-            var script = Path.Combine(appDirectory, "scripts", "Install-Drivers.ps1");
-            var dependencies = Path.Combine(appDirectory, "dependencies");
-            if (!File.Exists(script))
-            {
-                projectDirectory = Path.GetFullPath(Path.Combine(appDirectory, "..", ".."));
-                script = Path.Combine(projectDirectory, "scripts", "Install-Drivers.ps1");
-                dependencies = Path.Combine(projectDirectory, "dependencies");
-            }
-            if (!File.Exists(script) || !Directory.Exists(dependencies))
-                throw new IOException("Driver setup payload missing. Run the app from the project build/publish folder.");
-            var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
-            var startInfo = new ProcessStartInfo(powershell)
-            {
-                UseShellExecute = true,
-                Verb = new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator) ? "open" : "runas",
-                WindowStyle = ProcessWindowStyle.Hidden,
-                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -AppDirectory \"{appDirectory}\" -ProjectDirectory \"{projectDirectory}\" -DependencyDirectory \"{dependencies}\""
-            };
-            Process? process;
-            try { process = Process.Start(startInfo); }
-            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-            { throw new OperationCanceledException("Windows administrator approval was canceled. Driver setup did not run.", ex); }
-            using (process)
-            {
-                if (process is null) throw new IOException("Windows did not start driver setup.");
-                await process.WaitForExitAsync();
-                if (process.ExitCode != 0 && process.ExitCode != 3010)
-                    throw new IOException($"Driver setup failed (exit {process.ExitCode}). Open the prerequisites log for details.");
-                rebootRequired = process.ExitCode == 3010;
-            }
-            await _controller.RefreshAsync();
-            completed = true;
-        }, "Signed driver packages and secure firewall rules installed. Engine status refreshed.");
-        if (completed && rebootRequired)
-        {
-            AppendLog("Driver setup requested a Windows restart before USB passthrough can be used.");
-            SetActivity("Signed drivers installed. Restart Windows before connecting USB devices.", "#D9AA69");
-        }
-    }
 
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {
@@ -656,16 +614,42 @@ public partial class MainWindow : Window
 
     private void LogOutput_TextChanged(object sender, TextChangedEventArgs e) { if (sender is TextBox box) box.ScrollToEnd(); }
 
-    internal bool ShowNotice(string title, string message, bool confirm)
+    internal bool ShowNotice(string title, string message, bool confirm, string confirmLabel = "Stop sharing", bool destructive = true)
     {
         if (_closing || !IsLoaded) return false;
-        return ThemedNotice.Show(this, title, message, confirm);
+        return ThemedNotice.Show(this, title, message, confirm, confirmLabel, destructive);
     }
+    // A bare cancellation is always one of our own time limits; ".NET: A task was canceled" helps nobody.
+    private static string Explain(Exception ex) => ex is OperationCanceledException { InnerException: null }
+        ? "The other PC or the USB engine did not answer in time. Check the connection and try again." : ex.Message;
     private void ReportError(Exception ex)
     {
-        SetActivity(ex.Message, "#E7A48C");
-        AppendLog($"Error: {ex.Message}");
+        SetActivity(Explain(ex), "#E7A48C");
+        AppendLog($"Error: {Explain(ex)}");
     }
+    // The 3-second refresh repeats while a fault lasts: log it once per half minute, not on every tick.
+    private void ReportBackground(Exception ex)
+    {
+        var text = Explain(ex);
+        if (!_state.IsBusy) SetActivity(text, "#E7A48C");
+        if (text == _lastBackgroundError && DateTime.UtcNow - _lastBackgroundErrorUtc < TimeSpan.FromSeconds(30)) return;
+        _lastBackgroundError = text; _lastBackgroundErrorUtc = DateTime.UtcNow;
+        AppendLog($"Error: {text}");
+    }
+    internal void ReportUnexpected(Exception ex)
+    {
+        _controller.ReportFault("Unexpected error", ex);
+        ShowNotice("Unexpected application error", ex.Message, false);
+    }
+    // An idle PC going to sleep would cut a running flash or file transfer. The display may still turn off.
+    private void KeepAwake(bool active)
+    {
+        if (_keepingAwake == active) return;
+        _keepingAwake = active;
+        _ = SetThreadExecutionState(active ? 0x80000001u /* CONTINUOUS | SYSTEM_REQUIRED */ : 0x80000000u);
+    }
+    [DllImport("kernel32.dll")]
+    private static extern uint SetThreadExecutionState(uint flags);
 
     private void SetActivity(string text, string color)
     {
@@ -678,11 +662,26 @@ public partial class MainWindow : Window
         if (_closed) return;
         e.Cancel = true;
         if (_closing) return;
+        if (!_exitConfirmed && _controller.HasActiveSession)
+        {
+            // A dialog cannot be shown while the window is inside its own Closing event.
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                if (_closing || !ShowNotice("Disconnect and close?", "A USB device is in use. Closing now disconnects it, which can interrupt a file transfer or firmware flash. To keep it running, hide the window to the system tray instead.", true, "Disconnect")) return;
+                _exitConfirmed = true;
+                Close();
+            });
+            return;
+        }
         _closing = true;
+        KeepAwake(false);
         _refreshTimer.Stop();
         _countdownTimer.Stop();
         DisposeRelayExperience();
         SetActivity("Closing USB sessions…", "#B4C6DC");
+        // Leave the Closing event first. With nothing to clean up (for example without a VPN) everything below
+        // completes synchronously, and WPF rejects Close() inside Closing: the window would stay open forever.
+        await Dispatcher.Yield();
         // Do not hang the window forever behind a stuck operation.
         var gated = await _operationGate.WaitAsync(TimeSpan.FromSeconds(15));
         try
@@ -714,7 +713,7 @@ internal sealed record PeerRow(string Name, string Address, bool AppReady = fals
     public string Label => $"{Name} · {Address} · {Availability}{(string.IsNullOrWhiteSpace(Network) ? "" : " · " + Network)}";
 }
 
-internal sealed class DesktopState : INotifyPropertyChanged
+internal sealed partial class DesktopState : INotifyPropertyChanged
 {
     private string _vpnLabel = "Checking Radmin VPN…";
     private string _vpnAddress = "";
