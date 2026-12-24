@@ -2,7 +2,7 @@
 #ifndef ProjectRoot
   #define ProjectRoot "D:\UU USB Redirector"
 #endif
-#define ProductVersion "0.2.3"
+#define ProductVersion "0.2.4"
 
 [Setup]
 AppId={{FF38AF85-B886-4913-85FA-747E0D59DAC9}
@@ -57,6 +57,7 @@ Type: files; Name: "{app}\dependencies\*"
 [Files]
 Source: "{#ProjectRoot}\scripts\Secure-Installation.ps1"; Flags: dontcopy
 Source: "{#ProjectRoot}\build\publish\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "{#ProjectRoot}\build\uninstall\Uninstall.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#ProjectRoot}\dependencies\*"; DestDir: "{app}\dependencies"; Flags: ignoreversion
 Source: "{#ProjectRoot}\scripts\Install-Drivers.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
 Source: "{#ProjectRoot}\scripts\Install-AndroidTools.ps1"; DestDir: "{app}\scripts"; Flags: ignoreversion
@@ -71,7 +72,7 @@ Source: "{#ProjectRoot}\LICENSE"; DestDir: "{app}\docs"; Flags: ignoreversion sk
 
 [Icons]
 Name: "{group}\USB Relay"; Filename: "{app}\UUUsbRedirector.exe"; WorkingDir: "{app}"
-Name: "{group}\Uninstall USB Relay"; Filename: "{uninstallexe}"
+Name: "{group}\Uninstall USB Relay"; Filename: "{app}\Uninstall.exe"
 Name: "{autodesktop}\USB Relay"; Filename: "{app}\UUUsbRedirector.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
@@ -98,6 +99,10 @@ const
   PhaseDrivers = 3;
   PhaseAndroid = 4;
   PhaseDocuments = 5;
+  PhaseClosing = 11;
+  PhaseRemoving = 12;
+  PhaseRemoved = 13;
+  UninstallKey = 'SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{FF38AF85-B886-4913-85FA-747E0D59DAC9}_is1';
 
 var
   DriverRestartRequired: Boolean;
@@ -133,6 +138,68 @@ begin
   // /RESTARTEXITCODE is not applied when this function exists and returns 0, so tell the setup window here.
   if (Result = 0) and DriverRestartRequired and (NotifyWindow <> 0) then
     Result := 3010;
+end;
+
+// Windows opens the uninstall window in the app's design. Unattended runs keep using Inno Setup's uninstaller,
+// without the plain window that /SILENT would show.
+procedure RegisterUninstallWindow();
+begin
+  RegWriteStringValue(HKLM64, UninstallKey, 'UninstallString', '"' + ExpandConstant('{app}\Uninstall.exe') + '"');
+  RegWriteStringValue(HKLM64, UninstallKey, 'QuietUninstallString', '"' + ExpandConstant('{uninstallexe}') + '" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG');
+end;
+
+function RmStartSession(var Session: DWORD; Flags: DWORD; Key: String): DWORD;
+  external 'RmStartSession@rstrtmgr.dll stdcall delayload uninstallonly';
+function RmRegisterResources(Session: DWORD; FileCount: UINT; Files: TArrayOfString; AppCount: UINT; Apps: Longint; ServiceCount: UINT; Services: Longint): DWORD;
+  external 'RmRegisterResources@rstrtmgr.dll stdcall delayload uninstallonly';
+function RmShutdown(Session: DWORD; Flags: DWORD; Status: Longint): DWORD;
+  external 'RmShutdown@rstrtmgr.dll stdcall delayload uninstallonly';
+function RmEndSession(Session: DWORD): DWORD;
+  external 'RmEndSession@rstrtmgr.dll stdcall delayload uninstallonly';
+
+// Asks the app to close the way Windows and the installer do, so that it can end its USB sessions first.
+function CloseApp(): Boolean;
+var
+  Session, Code: DWORD;
+  Files: TArrayOfString;
+begin
+  Result := True;
+  Session := 0;
+  if RmStartSession(Session, 0, StringOfChar(#0, 64)) <> 0 then
+    Exit;
+  try
+    SetArrayLength(Files, 1);
+    Files[0] := ExpandConstant('{app}\UUUsbRedirector.exe');
+    Code := RmRegisterResources(Session, 1, Files, 0, 0, 0, 0);
+    if Code = 0 then
+      Code := RmShutdown(Session, 0, 0);
+    Log('Closing USB Relay: ' + IntToStr(Code));
+    Result := Code = 0;
+  finally
+    RmEndSession(Session);
+  end;
+end;
+
+function InitializeUninstall(): Boolean;
+begin
+  Result := True;
+  NotifyWindow := StrToIntDef(ExpandConstant('{param:notify|0}'), 0);
+  if NotifyWindow <> 0 then
+    NotifyMessage := RegisterWindowMessage('UUUsbRedirector.Setup.Progress');
+  if not UninstallSilent then
+    Exit;
+  Notify(MsgPhase, PhaseClosing);
+  Result := CloseApp();
+  if not Result then
+    Notify(MsgFailure, PhaseClosing * 65536);
+end;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+begin
+  if CurUninstallStep = usUninstall then
+    Notify(MsgPhase, PhaseRemoving)
+  else if CurUninstallStep = usPostUninstall then
+    Notify(MsgPhase, PhaseRemoved);
 end;
 
 procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
@@ -182,6 +249,7 @@ begin
   end
   else if CurStep = ssPostInstall then
   begin
+    RegisterUninstallWindow();
     Notify(MsgPhase, PhaseDrivers);
     WizardForm.StatusLabel.Caption := 'Installing verified USB/IP drivers and Radmin firewall rules...';
     Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\Install-Drivers.ps1') + '" -AppDirectory "' + ExpandConstant('{app}') + '"';

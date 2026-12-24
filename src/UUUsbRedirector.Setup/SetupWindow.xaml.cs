@@ -28,7 +28,7 @@ public partial class SetupWindow : Window
     private const int MessagePhase = 1, MessageProgress = 2, MessageFailure = 3;
     private const int PhaseSecure = 1, PhaseFiles = 2, PhaseDrivers = 3, PhaseAndroid = 4, PhaseDocuments = 5;
 
-    private enum Page { Ready, Notes, Working, Done, RestartNeeded, Failed }
+    private enum Page { Ready, Remove, Notes, Working, Done, RestartNeeded, Failed }
 
     private readonly int _engineMessage = RegisterWindowMessage("UUUsbRedirector.Setup.Progress");
     private readonly string? _installed;
@@ -41,9 +41,10 @@ public partial class SetupWindow : Window
 
     public int ExitCode { get; private set; } = 2; // Same as Inno Setup: cancelled before installing.
 
-    public SetupWindow(string[]? unattended = null)
+    public SetupWindow(string[]? unattended, bool uninstall)
     {
         InitializeComponent();
+        _uninstall = uninstall;
         _unattended = unattended;
         _version = Assembly.GetExecutingAssembly().GetName().Version.ToString(3);
         var defaultLocation = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "UU USB Redirector", "app");
@@ -71,7 +72,8 @@ public partial class SetupWindow : Window
         }
         ShowLocation();
         SourceInitialized += (_, _) => InitializeNative();
-        Activated += (_, _) => { if (_page == Page.Ready) RunningText.Visibility = IsAppRunning() ? Visibility.Visible : Visibility.Collapsed; };
+        Activated += (_, _) => { if (_page == Page.Ready) RunningText.Visibility = IsAppRunning() ? Visibility.Visible : Visibility.Collapsed;
+            else if (_page == Page.Remove) RemoveRunning.Visibility = IsAppRunning() ? Visibility.Visible : Visibility.Collapsed; };
         if (_unattended is null) Loaded += (_, _) => PrimaryAction.Focus();
         else
         {
@@ -81,6 +83,7 @@ public partial class SetupWindow : Window
             Show(Page.Working);
             Loaded += async (_, _) => await InstallAsync();
         }
+        if (_uninstall) PrepareUninstall();
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape && _page == Page.Notes) { Show(Page.Ready); e.Handled = true; } };
     }
 
@@ -110,20 +113,23 @@ public partial class SetupWindow : Window
     private void Show(Page page)
     {
         _page = page;
-        var work = page is not (Page.Ready or Page.Notes);
+        var work = page is not (Page.Ready or Page.Remove or Page.Notes);
         Reveal(ReadyPage, page == Page.Ready);
+        Reveal(RemovePage, page == Page.Remove);
         Reveal(NotesPage, page == Page.Notes);
         Reveal(WorkPage, work);
-        NotesButton.Visibility = work ? Visibility.Collapsed : Visibility.Visible;
+        NotesButton.Visibility = work || _uninstall ? Visibility.Collapsed : Visibility.Visible;
         NotesButton.Content = page == Page.Notes ? "Back" : "License and notes";
         AgreeText.Visibility = page == Page.Ready ? Visibility.Visible : Visibility.Collapsed;
         var closesItself = _unattended is not null && page != Page.RestartNeeded;
         PrimaryAction.Visibility = closesItself || page is Page.Working or Page.Notes ? Visibility.Collapsed : Visibility.Visible;
-        SecondaryButton.Visibility = !closesItself && page is Page.Done or Page.RestartNeeded or Page.Failed ? Visibility.Visible : Visibility.Collapsed;
+        SecondaryButton.Visibility = !closesItself && (_uninstall ? page is Page.Remove or Page.Failed : page is Page.Done or Page.RestartNeeded or Page.Failed) ? Visibility.Visible : Visibility.Collapsed;
         CloseButton.IsEnabled = page != Page.Working;
         CloseButton.Opacity = page == Page.Working ? .35 : 1;
         (SecondaryButton.Content, PrimaryAction.Content) = page switch
         {
+            Page.Remove => ("Cancel", "Uninstall"),
+            Page.Done when _uninstall => ("", "Close"),
             Page.Done => ("Close", "Open USB Relay"),
             Page.RestartNeeded => ("Later", "Restart now"),
             Page.Failed => ("Close", "Try again"),
@@ -191,6 +197,13 @@ public partial class SetupWindow : Window
     {
         switch (_page)
         {
+            case Page.Remove:
+            case Page.Failed when _uninstall:
+                await UninstallAsync();
+                break;
+            case Page.Done when _uninstall:
+                Close();
+                break;
             case Page.Ready or Page.Failed:
                 await InstallAsync();
                 break;
@@ -275,6 +288,7 @@ public partial class SetupWindow : Window
         var value = unchecked((int)lParam.ToInt64());
         switch (wParam.ToInt64())
         {
+            case MessagePhase when _uninstall: EnterUninstallPhase(value); break;
             case MessagePhase: EnterPhase(value); break;
             case MessageProgress when _phase == PhaseFiles: MoveBar(.06 + .54 * Math.Min(1000, Math.Max(0, value)) / 1000, 250); break;
             case MessageFailure: _failedPhase = value >> 16; _failedCode = value & 0xFFFF; break;
@@ -328,12 +342,17 @@ public partial class SetupWindow : Window
 
     private void ResetProgress(bool android)
     {
+        var title = _installed is null ? "Installing USB Relay" : "Updating USB Relay";
+        if (android) ResetProgress(title, "USB Relay", "USB drivers and firewall rules", "Android tools");
+        else ResetProgress(title, "USB Relay", "USB drivers and firewall rules");
+    }
+
+    private void ResetProgress(string title, params string[] steps)
+    {
         ReadyError.Visibility = Visibility.Collapsed;
         _steps.Clear();
         Steps.Children.Clear();
-        _steps.Add(new Step("USB Relay"));
-        _steps.Add(new Step("USB drivers and firewall rules"));
-        if (android) _steps.Add(new Step("Android tools"));
+        _steps.AddRange(steps.Select(text => new Step(text)));
         foreach (var step in _steps) Steps.Children.Add(step.Row);
         Bar.BeginAnimation(WidthProperty, null);
         Bar.Width = 0;
@@ -341,7 +360,7 @@ public partial class SetupWindow : Window
         WorkLogo.Visibility = Visibility.Visible;
         ResultBadge.BeginAnimation(OpacityProperty, null);
         ResultBadge.Opacity = 0;
-        WorkTitle.Text = _installed is null ? "Installing USB Relay" : "Updating USB Relay";
+        WorkTitle.Text = title;
         WorkText.Text = "Preparing. Windows will ask for permission…";
     }
 
@@ -385,7 +404,7 @@ public partial class SetupWindow : Window
     {
         if (ExitCode is 0 or 2) ExitCode = 4;
         ShowResult("#E5606C", "M 26,26 L 46,46 M 46,26 L 26,46");
-        WorkTitle.Text = "Setup could not finish";
+        WorkTitle.Text = _uninstall ? "USB Relay is not uninstalled" : "Setup could not finish";
         WorkText.Text = reason;
         Show(Page.Failed);
         if (_unattended is null) Activate();

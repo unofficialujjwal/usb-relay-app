@@ -29,7 +29,7 @@
      <Button x:Name="CloseButton" Style="{StaticResource TrafficButton}" Background="#FF6059" Click="Close_Click" ToolTip="Close" AutomationProperties.Name="Close"><Path Data="M 0,0 L 6,6 M 6,0 L 0,6" Style="{StaticResource TrafficSymbol}"/></Button>
      <Button Style="{StaticResource TrafficButton}" Background="#FFBD2E" Click="Minimize_Click" ToolTip="Minimize" AutomationProperties.Name="Minimize" Margin="8,0,0,0"><Path Data="M 0,0 H 6" Style="{StaticResource TrafficSymbol}"/></Button>
     </StackPanel>
-    <TextBlock Text="USB Relay Setup" FontSize="11" Foreground="#B6BAC3" HorizontalAlignment="Center"/>
+    <TextBlock x:Name="TitleText" Text="USB Relay Setup" FontSize="11" Foreground="#B6BAC3" HorizontalAlignment="Center"/>
    </Grid>
    <Grid Grid.Row="1" Margin="0,6,0,16">
     <StackPanel Orientation="Horizontal">
@@ -60,6 +60,30 @@
      <TextBlock Style="{StaticResource SmallText}" Margin="2,12,0,0" Text="Setup also installs the signed USB/IP drivers and the Radmin VPN firewall rules. Windows asks for permission once."/>
      <TextBlock x:Name="RunningText" Style="{StaticResource SmallText}" Foreground="#F5BC72" Margin="2,8,0,0" Visibility="Collapsed" Text="USB Relay is open. Setup will close it, which ends active USB sessions."/>
      <TextBlock x:Name="ReadyError" Style="{StaticResource SmallText}" Foreground="#F6A5AE" Margin="2,8,0,0" Visibility="Collapsed"/>
+    </StackPanel>
+   </Grid>
+
+   <Grid x:Name="RemovePage" Grid.Row="2" Visibility="Collapsed">
+    <Grid.RenderTransform><TranslateTransform/></Grid.RenderTransform>
+    <StackPanel>
+     <TextBlock Text="Uninstall USB Relay" FontSize="18" FontWeight="SemiBold"/>
+     <TextBlock x:Name="RemoveText" Style="{StaticResource SmallText}" Margin="0,4,0,14"/>
+     <Border Style="{StaticResource Panel}" Padding="16,14">
+      <StackPanel>
+       <TextBlock Style="{StaticResource StepTitle}" Text="Removed"/>
+       <TextBlock Style="{StaticResource SmallText}" Text="The app, its shortcuts and firewall rules, and the ADB and Fastboot that it downloaded." Margin="0,2,0,0"/>
+       <Border Style="{StaticResource Divider}"/>
+       <TextBlock Style="{StaticResource StepTitle}" Text="Settings and paired PCs stay"/>
+       <TextBlock Style="{StaticResource SmallText}" Text="They are used again if you install USB Relay later." Margin="0,2,0,0"/>
+       <Border Style="{StaticResource Divider}"/>
+       <DockPanel>
+        <Button DockPanel.Dock="Right" Content="Installed apps…" Click="InstalledApps_Click" VerticalAlignment="Center" Margin="12,0,0,0" AutomationProperties.Name="Open Installed apps in Windows Settings"/>
+        <StackPanel><TextBlock Style="{StaticResource StepTitle}" Text="USB drivers stay"/><TextBlock Style="{StaticResource SmallText}" Text="Other programs may use them. USBip and usbipd-win have their own uninstallers." Margin="0,2,0,0"/></StackPanel>
+       </DockPanel>
+      </StackPanel>
+     </Border>
+     <TextBlock x:Name="RemoveRunning" Style="{StaticResource SmallText}" Foreground="#F5BC72" Margin="2,12,0,0" Visibility="Collapsed" Text="USB Relay is open. Uninstalling closes it, which ends active USB sessions."/>
+     <TextBlock x:Name="RemoveError" Style="{StaticResource SmallText}" Foreground="#F6A5AE" Margin="2,8,0,0" Visibility="Collapsed"/>
     </StackPanel>
    </Grid>
 
