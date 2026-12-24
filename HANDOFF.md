@@ -144,6 +144,8 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2026-12-24** — README rewritten: direct 0.2.1 download, screenshots, install, use and troubleshooting steps. Screenshots come from a scratch build with sample data under Wine. When releasing, update the version, download links and hash in README.
+- **2026-12-24** — 0.2.1 installed on the second PC as an upgrade from 0.1.1: exit 0, driver services running. The app was not opened there, and no USB device was shared yet.
 - **2026-12-24** — PR 3 merged and `v0.2.1` published with the owner's approval, after the upgrade test in section 5. Documentation only.
 - **2026-12-24** — Version 0.2.1: driver setup fix below. `build.ps1` no longer lets the .NET SDK add a localhost certificate and a user PATH entry to the build PC. Release rule: test the installer as an upgrade on a real PC before publishing.
 - **2026-12-24** — First real upgrade (0.1.1 → 0.2.0, one Windows 11 PC). Application files were updated, but setup reported "USB/IP driver setup failed (exit code 1)". Log: `New-Item: Requested registry access is not allowed`. Cause: `Install-Drivers.ps1` used `New-Item -Force` on the existing `HKLM\SOFTWARE\UU USB Redirector` key, which deletes and recreates it; why Windows refused the delete is not known. Fix: keep the key and write only values that differ. Verified on the same PC: the fixed script, run as administrator, finished with exit 0. Drivers, registry values and firewall rules on that PC were intact. **Release `v0.2.0` still has this bug.** The PC had 0.1.1 installed, whose source is not in this repository.

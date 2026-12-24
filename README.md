@@ -1,56 +1,114 @@
 <div align="center">
-  <img src="src/UUUsbRedirector.App/Resources/relay-logo.png" alt="USB Relay" width="96">
+  <img src="src/UUUsbRedirector.App/Resources/relay-logo.png" alt="USB Relay logo" width="104">
 
-  # USB Relay
+  <h1>USB Relay</h1>
 
-  **USB without boundaries.**
+  <p><strong>USB without boundaries.</strong><br>
+  Plug a phone into one PC and use it on another, over Radmin VPN.</p>
 
-  Windows USB redirection over Radmin VPN · By **Unofficial Ujjwal**
+  <p>
+    <a href="https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.1/USB-Relay-0.2.1-x64-Setup.exe"><img src="https://img.shields.io/badge/Download_for_Windows-0.2.1-2F7DE1?style=for-the-badge" alt="Download USB Relay 0.2.1 for Windows"></a>
+  </p>
 
-  [Download installer](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.1) · [Installation notes](installer/INSTALL-NOTES.txt) · [Hardware tests](TESTING.md)
+  <p>
+    <a href="https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.1">Release notes</a> ·
+    <a href="https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.1/USB-Relay-0.2.1-x64-Setup.exe.sha256">SHA-256</a> ·
+    <a href="installer/INSTALL-NOTES.txt">Installation notes</a> ·
+    <a href="TESTING.md">Hardware tests</a>
+  </p>
 
-  Windows 11 x64 · C# / .NET 10 · WPF · Private engineering preview
+  <p><sub>Windows 11 x64 · 82 MB · Engineering preview</sub></p>
+
+  <img src="docs/images/share.png" alt="Share USB screen with three USB devices" width="760">
 </div>
 
----
+> [!NOTE]
+> This repository is private. The download works only in a browser signed in to a GitHub account that has access to it.
 
-## Overview
+## What it does
 
-USB Relay shares an explicitly authorized physical USB device from one Windows PC to another over Radmin VPN. It uses genuine USB/IP drivers to import the device into the receiver's Windows Device Manager. The main focus is remote Android servicing with ADB and Fastboot.
+USB Relay shares one USB device that you choose from one Windows PC to another. The device appears in the other PC's Device Manager as if it were plugged in there, so tools such as ADB and Fastboot can use it. It is built mainly for remote Android servicing.
 
-## Features
+- **Finds the other PC for you.** PCs on the same Radmin network appear by themselves; manual pairing is available too.
+- **You decide what is shared.** Every device is authorized separately, and the receiver accepts each request.
+- **Encrypted.** Traffic uses TLS with certificate pinning. The raw USB/IP port is blocked from other PCs.
+- **Follows the phone.** Reconnects when an Android phone changes mode or restarts.
+- **Sets itself up.** Checks Radmin VPN, USB drivers, ADB, Fastboot and the Android driver, and offers Install, Repair or Open.
+- **Stays out of the way.** Tray icon, notifications, connection history, and no sleep while a device is in use.
 
-- Host and receiver modes, peer discovery, invitation countdown and manual pairing.
-- TLS-protected transport with certificate pinning and per-device authorization.
-- Pipelined network transport: 480-byte frames, with a 256-frame streaming window negotiated when both PCs run a current build (40 with older builds).
-- Automatic reconnect and Android mode-change handling, with a 150-second receiver grace period.
-- Receiver-side automatic driver repair for compatible imported Android interfaces with Device Manager code 28.
-- Optional Google USB Driver r13 and Android platform-tools; host-only PCs may skip Android setup.
-- Setup assistant: detects Radmin VPN, USB drivers, ADB/Fastboot and the Android driver, and offers Install, Repair or Open.
-- Administrator elevation at startup, rather than repeated elevation for normal USB operations.
-- Acrylic-style WPF interface, device icons, connection status, tray controls and history.
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/receive.png" alt="Receive USB screen with an incoming request"></td>
+    <td width="50%"><img src="docs/images/setup.png" alt="Settings screen showing all drivers installed"></td>
+  </tr>
+  <tr>
+    <td align="center"><strong>Receive USB</strong><br>Check the sender, then accept.</td>
+    <td align="center"><strong>Drivers and setup</strong><br>See what is ready and fix what is not.</td>
+  </tr>
+</table>
 
-## Installation and usage
+<sub>Screenshots show sample data.</sub>
 
-1. Install Radmin VPN separately on two Windows 11 x64 PCs and join the same trusted network.
-2. Download the same USB Relay installer from the private [0.2.1 release](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.1).
-3. Install on both PCs, approving administrator elevation. The installer includes the .NET runtime and original signed USB/IP installers.
-4. On the receiver, enable optional Android setup if necessary. Internet access and Google license acceptance are required for these downloads. Host-only PCs may skip this option.
-5. Restart Windows if setup requests it.
-6. Open USB Relay on both PCs. On the host, select **Share USB**, choose the intended receiver, and share the required USB device.
-7. Accept the incoming invitation under **Receive USB** on the receiver.
-8. Check Device Manager and use the appropriate read-only enumeration command:
+## Install
+
+You need two Windows 11 x64 PCs, each with [Radmin VPN](https://www.radmin-vpn.com/) and joined to the same trusted network. Install the same USB Relay version on both.
+
+1. **[Download USB Relay 0.2.1](https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.1/USB-Relay-0.2.1-x64-Setup.exe)** and run it. Approve the administrator prompt.
+2. The installer is not code-signed, so SmartScreen may warn you. Check the [SHA-256](#verify-the-download) first, then choose **More info → Run anyway**.
+3. On the PC that will **receive** a phone, choose the option that installs ADB, Fastboot and the Google USB Driver. It needs internet access and acceptance of Google's license. A PC that only shares can skip it.
+4. Restart Windows if setup asks for it.
+5. Open **Settings → Drivers and setup** and check that the note is green.
+
+> [!IMPORTANT]
+> Do not install 0.2.0. Its driver step fails when it upgrades an older version. Version 0.2.1 fixes this.
+
+## Use
+
+1. Open USB Relay on both PCs.
+2. On the PC with the device, open **Share USB**, choose the receiver and select **Share**.
+3. On the other PC, check the sender under **Receive USB** and select **Accept & Connect**.
+4. Confirm that the phone is visible there:
 
    ```powershell
-   adb devices -l
-   fastboot devices
+   adb devices -l      # phone running Android, USB debugging on
+   fastboot devices    # phone in Fastboot mode
    ```
 
-9. Disconnect or stop sharing when finished.
+5. Select **Disconnect** or **Stop** when you finish.
 
-If a compatible signed driver is unavailable, install the appropriate OEM driver. A connected status does not guarantee that flashing or other commands will succeed.
+> [!WARNING]
+> Real USB transfer between two PCs has not been fully tested yet. Start with a non-critical phone and read-only commands. Do not flash, unlock or write partitions until those work reliably.
 
-## Architecture
+## If something does not work
+
+| Problem | Try this |
+| --- | --- |
+| "Radmin VPN not installed" or "not connected" | Select **Install** or **Open** beside the message, then join the same network on both PCs. |
+| Drivers missing or need repair | **Settings → Drivers and setup**, then **Install** or **Repair**. |
+| The other PC is not listed | Open USB Relay on it and check the Radmin network. **Manual IP** also works. |
+| `adb devices` shows `unauthorized` | Unlock the phone and allow USB debugging. |
+| The phone connects but no tool sees it | Install the phone maker's signed USB driver on the receiving PC. |
+| Anything else | **Settings → Troubleshooting → Connection log → Copy log**. |
+
+## Verify the download
+
+```powershell
+Get-FileHash .\USB-Relay-0.2.1-x64-Setup.exe -Algorithm SHA256
+```
+
+Expected:
+
+```text
+1073121E63369D4F24655A47EDFCC78F003BA928A0047E70C8F466AC30EFD3D7
+```
+
+With GitHub CLI you can download both files at once:
+
+```powershell
+gh release download v0.2.1 --repo unofficialujjwal/usb-relay --pattern "USB-Relay-0.2.1-x64-Setup.exe*"
+```
+
+## How it works
 
 ```mermaid
 flowchart LR
@@ -80,37 +138,16 @@ flowchart LR
 
 The allow rules are scoped to Radmin addresses in `26.0.0.0/8` and the relevant ports. Keep Windows security enabled. Third-party firewalls may require compatible scoped rules. Treat pairing codes as secrets.
 
-## Recovery and backup
+## Status
 
-### Recover the complete source
+| Check | Result |
+| --- | --- |
+| Automated tests, including eight simulated two-PC sessions | 37/37 passed |
+| Upgrade to 0.2.1 on real PCs | Passed on two Windows 11 PCs (from 0.2.0 and from 0.1.1) |
+| First installation on a clean PC | Not tested |
+| Real USB sharing between two PCs, ADB, Fastboot, flashing | Not tested |
 
-Install Git and GitHub CLI, then authenticate using an account authorized to access this private repository:
-
-```powershell
-gh auth login
-gh repo clone unofficialujjwal/usb-relay "D:\UU USB Redirector"
-Set-Location "D:\UU USB Redirector"
-```
-
-For the exact source of a released installer, check out its tag in a fresh clone:
-
-```powershell
-git checkout v0.2.1
-```
-
-### Recover the compiled installer directly
-
-No compilation is needed. The hash must match the `.sha256` file from the same release.
-
-```powershell
-gh release download v0.2.1 --repo unofficialujjwal/usb-relay --pattern "USB-Relay-0.2.1-x64-Setup.exe*"
-Get-FileHash .\USB-Relay-0.2.1-x64-Setup.exe -Algorithm SHA256
-Get-Content .\USB-Relay-0.2.1-x64-Setup.exe.sha256
-```
-
-The earlier build stays available as `v0.1.0-20261209` (SHA-256 `80712C5A923A4F4B7C6B303FBC4DFB7A5E66AFD1257CD1257A08BE502D56D362`). It does not contain the later fixes. Do not use `v0.2.0` to upgrade an older installation: its driver step fails. Use 0.2.1.
-
-The USB Relay installer itself is not Authenticode signed; the bundled original driver installers are signed.
+Details and evidence are in [HANDOFF.md](HANDOFF.md); the hardware test plan is in [TESTING.md](TESTING.md).
 
 ## Build from source
 
@@ -138,7 +175,7 @@ installer/USB-Relay-0.2.1-x64-Setup.exe.sha256
 logs/
 ```
 
-Recompiled installer hashes can differ from the archived build because of build metadata.
+A rebuilt installer has a different hash than the released one because of build metadata.
 
 ### Automated tests
 
@@ -154,32 +191,26 @@ src/UUUsbRedirector.Core/      discovery, TLS and USB/IP transport
 tests/                        automated regression checks
 scripts/                      build, driver setup and diagnostics
 installer/                    Inno Setup recipe and documentation
+docs/images/                  README screenshots (sample data)
 dependencies/                 package manifest and license notices
 research/                     upstream engine research
 TESTING.md                    hardware qualification plan
 HANDOFF.md                    current state, audit findings and evidence (read first)
 ```
 
-## Verification status
+## Source backup
 
-The archived December 9 build recorded **26/26 automated tests passing**, including TLS authorization, transport pipelining, invitation clock-skew handling and temporary device reboot recovery. The simulated 100 ms RTT transport test moved 128 KiB in about one second; this is not an actual flashing benchmark.
-
-The current source passes **37/37**, including eight simulated two-PC sessions. See [HANDOFF.md](HANDOFF.md).
-
-Full two-PC hardware qualification remains pending, including repeated ADB/Fastboot operations, automatic missing-driver repair, mode switching, long-running transfers and third-party firewall compatibility. See [TESTING.md](TESTING.md). This is an engineering preview, not a production-qualified flashing tool.
-
-## Maintaining backups
-
-Review, commit and push each future source update:
+Install Git and GitHub CLI, then authenticate using an account authorized to access this private repository:
 
 ```powershell
-git status
-git add -- <reviewed-files>
-git commit -m "Describe the update"
-git push origin main
+gh auth login
+gh repo clone unofficialujjwal/usb-relay "D:\UU USB Redirector"
+Set-Location "D:\UU USB Redirector"
 ```
 
-Create a new versioned private release with its verified installer and checksum after each successful build. Do not commit runtime identities, pairing secrets, credentials, personal logs or build caches. The private repository is not a substitute for an independent backup.
+For the source of a released version, check out its tag, for example `git checkout v0.2.1`. Older installers stay on the [releases page](https://github.com/unofficialujjwal/usb-relay/releases).
+
+Installers belong in releases, not in Git. Never commit identities, pairing codes, credentials, personal logs or build caches. Keep an independent backup as well.
 
 ## Credits
 
