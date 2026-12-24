@@ -122,13 +122,13 @@ Bugs fixed at the same time:
 | Setup assistant under Wine, simulated states | Nothing installed, damaged, partly installed and ready render correctly; license dialog opens; clicking Radmin Install gives the expected status. The real check code runs without errors. A real browser and real installs were not tested |
 | Close without VPN | Before: stuck after 20 s. After: closes |
 | PowerShell scripts | Syntax parsed only |
-| Released 0.2.0 installer | Built on Windows with `build.ps1 -SkipTests` from `6a501a9`; pinned packages verified; uploaded file downloaded again and SHA-256 `565A8E92…43A308` matched. Not installed yet |
+| Released 0.2.0 installer | Built on Windows with `build.ps1 -SkipTests` from `6a501a9`; pinned packages verified; uploaded file downloaded again and SHA-256 `565A8E92…43A308` matched. Upgrade on a real PC: files updated, driver step failed (change log) |
 | 0.2.0 trial installer under Wine (PowerShell stubbed, so no drivers) | Installs and uninstalls with exit 0; every application file matches the build; nothing left behind |
 
 ## 6. Not verified / still open
 
 - **No real hardware or Windows run of this code.** Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
-- The setup scripts were never executed, and the 0.2.0 installer was built on Windows but never installed on a real PC. Release `v0.1.0-20261209` remains available and does not contain these fixes.
+- The setup scripts were never executed, and the 0.2.0 installer fails its driver step when it upgrades an older version (see the change log). Release `v0.1.0-20261209` remains available and does not contain these fixes.
 - Install, Repair and Open buttons have never run on real Windows. Radmin VPN detection uses the uninstall entry and `RvRvpnGui.exe`; confirm both on a real PC.
 - The app installer is not code-signed.
 - Installed outside Program Files, or run as a development build, the elevated app may use user-writable data/log folders. Acceptable for a trusted single-user PC.
@@ -143,6 +143,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2026-12-24** — First real upgrade (0.1.1 → 0.2.0, one Windows 11 PC). Application files were updated, but setup reported "USB/IP driver setup failed (exit code 1)". Log: `New-Item: Requested registry access is not allowed`. Cause: `Install-Drivers.ps1` used `New-Item -Force` on the existing `HKLM\SOFTWARE\UU USB Redirector` key, which deletes and recreates it; why Windows refused the delete is not known. Fix: keep the key and write only values that differ. Drivers, registry values and firewall rules on that PC were intact. **Release `v0.2.0` still has this bug.** The PC had 0.1.1 installed, whose source is not in this repository.
 - **2026-12-24** — Release `v0.2.0` published from the owner's PC, because the cloud session may not create releases. Documentation only.
 - **2026-12-24** — PR 1 merged and 0.2.0 released with the owner's approval. Hash: `.sha256` file in the release.
 - **2026-12-24** — Setup assistant (section 4b), driver repair, version 0.2.0, 1 new test (37).
