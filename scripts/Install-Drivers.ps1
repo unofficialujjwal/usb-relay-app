@@ -131,9 +131,13 @@ try {
         catch { if (-not $restartRequired) { throw "The usbipd service could not be started: $($_.Exception.Message)" } }
     }
     $settingsKey = 'HKLM:\SOFTWARE\UU USB Redirector'
-    New-Item -Path $settingsKey -Force | Out-Null
-    New-ItemProperty -Path $settingsKey -Name EngineHostPath -Value $hostExe -PropertyType String -Force | Out-Null
-    New-ItemProperty -Path $settingsKey -Name EngineClientPath -Value $clientExe -PropertyType String -Force | Out-Null
+    # New-Item -Force deletes and recreates an existing key. On an upgrade Windows can refuse that
+    # ("Requested registry access is not allowed"), so keep the key and write only what differs.
+    if (-not (Test-Path -LiteralPath $settingsKey)) { New-Item -Path $settingsKey | Out-Null }
+    $settings = Get-ItemProperty -LiteralPath $settingsKey
+    foreach ($entry in @(@('EngineHostPath', $hostExe), @('EngineClientPath', $clientExe))) {
+        if ($settings.($entry[0]) -cne $entry[1]) { New-ItemProperty -LiteralPath $settingsKey -Name $entry[0] -Value $entry[1] -PropertyType String -Force | Out-Null }
+    }
     $application = Join-Path $AppDirectory 'UUUsbRedirector.exe'
     foreach ($name in @('UUUsbRedirector-Tls','UUUsbRedirector-Discovery')) {
         Get-NetFirewallRule -Name $name -ErrorAction SilentlyContinue | Remove-NetFirewallRule

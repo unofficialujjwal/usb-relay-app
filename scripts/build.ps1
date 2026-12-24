@@ -9,6 +9,9 @@ $env:DOTNET_CLI_HOME = Join-Path $root 'tools\dotnet-home'
 $env:NUGET_PACKAGES = Join-Path $root 'dependencies\nuget'
 $env:DOTNET_NOLOGO = '1'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+# Without these, the first SDK run adds a localhost certificate and a user PATH entry to the build PC.
+$env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
+$env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
 $env:TEMP = Join-Path $root 'temp'
 $env:TMP = $env:TEMP
 $project = Join-Path $root 'src\UUUsbRedirector.App\UUUsbRedirector.App.csproj'
@@ -34,7 +37,7 @@ try {
         throw "Installer compilation failed with exit code $LASTEXITCODE"
     }
     Get-Content -LiteralPath $compilerLog -Tail 6 | Write-Output
-    $installer = Join-Path $root 'installer\USB-Relay-0.2.0-x64-Setup.exe'
+    $installer = Join-Path $root 'installer\USB-Relay-0.2.1-x64-Setup.exe'
     $digest = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
     Set-Content -LiteralPath ($installer + '.sha256') -Value ($digest + '  ' + (Split-Path -Leaf $installer)) -Encoding ASCII
     Write-Output "Installer ready: $installer"
