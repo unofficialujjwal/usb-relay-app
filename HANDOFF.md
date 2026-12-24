@@ -2,7 +2,7 @@
 
 **Rule:** read this file before touching the project, and answer questions about project state from it (and the code), never from memory. Every change must update it: section 4 (what changed and why), section 5 (evidence), section 6 (what is still open), section 8 (log).
 
-Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.3 (not released yet)
+Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.3
 
 ## 1. What it is
 
@@ -152,7 +152,8 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | Setup assistant under Wine, simulated states | Nothing installed, damaged, partly installed and ready render correctly; license dialog opens; clicking Radmin Install gives the expected status. The real check code runs without errors. A real browser and real installs were not tested |
 | Setup window under Wine, real package, PowerShell replaced by a stub | Install with and without Android tools, update, driver failure (exit 23), folder failure, retry, and restart needed (3010) all show the right screen; temporary files removed |
 | App with the shared theme under Wine | Share, Receive and Settings render as before, with the new tray button |
-| 0.2.3 `/SILENT` under Wine, real package, PowerShell stubbed | Success with Android and `/LOG` (0), driver failure (23), `/RESTARTEXITCODE=77` with `/NORESTART` (77), custom `/DIR` with a space, and restart question all work in the new window; `/VERYSILENT` shows no window; temporary files removed; installing by click still works. Not run on Windows yet |
+| 0.2.3 `/SILENT` under Wine, real package, PowerShell stubbed | Success with Android and `/LOG` (0), driver failure (23), `/RESTARTEXITCODE=77` with `/NORESTART` (77), custom `/DIR` with a space, and restart question all work in the new window; `/VERYSILENT` shows no window; temporary files removed; installing by click still works |
+| Released 0.2.3 on LOQ (Windows 11), built from `28a81de`, SHA-256 `FF55FE6B…1D7480` | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`: the setup window showed every phase, the old window never appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, temporary files removed, app opens and responds. No USB device was shared |
 | Close without VPN | Before: stuck after 20 s. After: closes |
 | PowerShell scripts | Syntax parsed. Driver, Android and Documents scripts also ran on LOQ, see the next rows |
 | 0.2.2 on LOQ (Windows 11), first build `a125f37` | Upgrade from 0.2.1 by the owner: app, drivers and Android tools installed; copy to Documents failed (section 4c) |
@@ -175,15 +176,15 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 
 ## 7. Next steps
 
-1. After the owner approves: build 0.2.3 on Windows, test `/SILENT` as an upgrade, publish `v0.2.3`, then merge its pull request, because the README already links to it.
-2. Both Windows PCs (LOQ, STRIX) have 0.2.2. Share a non-critical phone from STRIX and receive it on LOQ.
-3. Try the setup assistant on a PC without Radmin VPN and drivers.
-4. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
+1. LOQ has 0.2.3, STRIX has 0.2.2. The app is the same in both, so STRIX needs no update. Share a non-critical phone from STRIX and receive it on LOQ.
+2. Try the setup assistant on a PC without Radmin VPN and drivers.
+3. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
 
 Never commit identities, pairing codes, logs or downloaded binaries. Do not merge or release without the owner's approval.
 
 ## 8. Change log
 
+- **2026-12-24** — `v0.2.3` published from `28a81de` and PR 7 merged with the owner's approval, after the test in section 5. The uploaded installer was downloaded again and its SHA-256 matched. Documentation only.
 - **2026-12-24** — Version 0.2.3: `/SILENT` uses the setup window in the app's design (section 4c). The app itself is unchanged.
 - **2026-12-24** — 0.2.2 installed on STRIX as an upgrade from 0.2.1 (section 5). Documentation only.
 - **2026-12-24** — `v0.2.2` published from `21197d0` and PR 6 merged with the owner's approval. The uploaded installer was downloaded again and its SHA-256 `388D261B…9AC5` matched. Documentation only.
