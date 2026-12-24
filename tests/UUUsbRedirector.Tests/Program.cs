@@ -359,6 +359,20 @@ await Test("receiver keeps a session through a device reboot window", () => Sync
 {
     Check(ApplicationController.RevokeGrace > TimeSpan.FromMinutes(2), "Receiver must outlast the host's two-minute unplugged share window.");
 }));
+await Test("setup check: missing, damaged, stopped and complete installations are told apart", () => Sync(() =>
+{
+    var none = SetupCheck.Inspect(new FakeSetup());
+    Check(none is { Sharing: SetupState.Missing, Receiving: SetupState.Missing, RadminInstalled: false, DriversReady: false }, "An empty PC was not reported as missing.");
+    var full = new FakeSetup { HostEngine = "h", ClientEngine = "c", HostListening = true, AndroidDriverStaged = true, Radmin = (true, "r"),
+        Services = ["VBoxUSBMon", "usbipd", "usbip2_ude", "usbip2_filter"], Tools = ["adb", "fastboot"] };
+    Check(SetupCheck.Inspect(full) is { DriversReady: true, RadminInstalled: true, RadminApp: "r" }, "A complete PC was not reported as ready.");
+    Check(SetupCheck.Inspect(full with { HostListening = false }) is { Sharing: SetupState.Stopped, UsbReady: false }, "A stopped service was not noticed.");
+    foreach (var gone in full.Services)
+        Check(!SetupCheck.Inspect(full with { Services = full.Services.Where(s => s != gone).ToArray() }).UsbReady, "A missing driver service was not noticed: " + gone);
+    Check(SetupCheck.Inspect(full with { Tools = ["adb"] }) is { UsbReady: true, AndroidReady: false }, "Missing Fastboot was not noticed.");
+    Check(!SetupCheck.Inspect(full with { AndroidDriverStaged = false }).DriversReady, "A missing Android driver was not noticed.");
+    Check(new Uri(SetupCheck.RadminDownloadPage) is { Scheme: "https", Host: "www.radmin-vpn.com" }, "The download link does not point to the official site.");
+}));
 await Test("remote device lists are sanitized before reaching the UI", () => Sync(() =>
 {
     var list = ProtocolValidation.SanitizeDevices([new("1-1", null!, null!, false), new("1-1", "duplicate", "", false), null, new(null!, "x", "", false),
@@ -500,6 +514,19 @@ else
 
 Console.WriteLine($"RESULT: {passed} passed; {failures.Count} failed; {skipped} skipped. Hardware passthrough was not tested.");
 Environment.ExitCode = failures.Count == 0 ? 0 : 1;
+
+internal sealed record FakeSetup : ISetupSource
+{
+    public string? HostEngine { get; init; }
+    public string? ClientEngine { get; init; }
+    public string[] Services { get; init; } = [];
+    public string[] Tools { get; init; } = [];
+    public bool HostListening { get; init; }
+    public bool AndroidDriverStaged { get; init; }
+    public (bool Installed, string? App) Radmin { get; init; }
+    public bool ServiceUsable(string name) => Services.Contains(name);
+    public bool ToolPresent(string name) => Tools.Contains(name);
+}
 
 /// <summary>Two connected loopback streams with a fixed one-way delay.</summary>
 internal sealed class DelayedLink : IAsyncDisposable

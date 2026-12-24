@@ -1,4 +1,4 @@
-# Hardware qualification — UU USB Redirector 0.1.0
+# Hardware qualification — UU USB Redirector 0.2.0
 
 Status: engineering preview; real two-PC USB/IP validation pending.
 
@@ -11,6 +11,8 @@ Status: engineering preview; real two-PC USB/IP validation pending.
 | Test | Expected result | Status |
 |---|---|---|
 | Host and receiver installer | Signed engine prerequisites installed; app starts | Pending |
+| Setup assistant: Radmin VPN missing | Install opens radmin-vpn.com in the normal browser; status changes to connected after install and join | Pending |
+| Setup assistant: drivers | Missing, stopped and damaged drivers are detected; Install/Repair fixes them; green note appears | Pending |
 | Host share consent and pairing | Only explicitly approved bus ID is offered to paired receiver | Pending |
 | ADB attach | Device Manager shows real Android interface; adb devices -l lists expected serial | Pending |
 | ADB read-only probe | adb shell getprop ro.product.model returns expected model, if debugging authorized | Pending |
@@ -26,6 +28,6 @@ Status: engineering preview; real two-PC USB/IP validation pending.
 Do not flash, erase, unlock or write any partitions during these tests. A pass requires actual receiver-side PnP and command output, not just UI status. Record Windows builds, engine versions, device model and mode, timings, errors, and diagnostic logs. Never record pairing secrets. A successful software test or installer build is not a hardware pass.
 
 ## Software checks
-Current source: 36/36 on 2026-12-24 with simulated VPN addresses and a fake USB engine; see HANDOFF.md. Earlier record:
+Current source: 37/37 on 2026-12-24 with simulated VPN addresses and a fake USB engine; see HANDOFF.md. Earlier record:
 
 Codex recorded 15/15 core checks passing (logs/core-test-results.txt), including real TLS on local Radmin interface. Installer SHA-256 was independently rechecked against the generated digest during handoff. No hardware was detected at handoff.

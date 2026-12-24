@@ -68,12 +68,26 @@ try {
         if ($process.ExitCode -in @(3010, 1641)) { $restartRequired = $true }
         $hostRegistry = $null
     }
-    if ($hostRegistry -and ([version]$hostRegistry.Version -ge [version]'5.3.0')) {
+    # A registry entry alone does not prove a working driver: reinstall when a file or service is gone or disabled.
+    function Test-Services([string[]]$Names) {
+        foreach ($name in $Names) {
+            $service = Get-ItemProperty -LiteralPath ('HKLM:\SYSTEM\CurrentControlSet\Services\' + $name) -ErrorAction SilentlyContinue
+            if (-not $service -or $service.Start -eq 4) { return $false }
+        }
+        return $true
+    }
+    $hostHealthy = $hostRegistry -and (Test-Path -LiteralPath (Join-Path $hostRegistry.APPLICATIONFOLDER 'usbipd.exe')) -and (Test-Services @('VBoxUSBMon','usbipd'))
+    if ($hostHealthy -and ([version]$hostRegistry.Version -ge [version]'5.3.0')) {
         $hostDirectory = $hostRegistry.APPLICATIONFOLDER
         Write-Output "Using installed usbipd-win $($hostRegistry.Version) in $hostDirectory"
     } else {
         $hostLog = Join-Path $logDirectory 'usbipd-win-install.log'
         $arguments = '/i "' + $hostMsi + '" /qn /norestart APPLICATIONFOLDER="' + $hostDirectory + '" /L*v "' + $hostLog + '"'
+        if ($hostRegistry -and ([version]$hostRegistry.Version -eq [version]'5.3.0')) {
+            Write-Output 'usbipd-win is registered but incomplete; repairing it.'
+            $hostDirectory = $hostRegistry.APPLICATIONFOLDER
+            $arguments = '/i "' + $hostMsi + '" /qn /norestart REINSTALL=ALL REINSTALLMODE=vamus /L*v "' + $hostLog + '"'
+        }
         $process = Start-Process -FilePath "$env:SystemRoot\System32\msiexec.exe" -ArgumentList $arguments -WindowStyle Hidden -Wait -PassThru
         if ($process.ExitCode -notin @(0, 3010, 1641)) { throw "usbipd-win installation failed (exit $($process.ExitCode)). See $hostLog" }
         if ($process.ExitCode -in @(3010, 1641)) { $restartRequired = $true }
@@ -93,7 +107,8 @@ try {
         if ($process.ExitCode -eq 3010) { $restartRequired = $true }
         $clientRegistry = $null
     }
-    if ($clientRegistry -and ([version]$clientRegistry.DisplayVersion -ge [version]'0.9.8.1')) {
+    $clientHealthy = $clientRegistry -and (Test-Path -LiteralPath (Join-Path $clientRegistry.InstallLocation 'usbip.exe')) -and (Test-Services @('usbip2_ude','usbip2_filter'))
+    if ($clientHealthy -and ([version]$clientRegistry.DisplayVersion -ge [version]'0.9.8.1')) {
         $clientDirectory = $clientRegistry.InstallLocation
         Write-Output "Using installed USBip $($clientRegistry.DisplayVersion) in $clientDirectory"
     } else {
@@ -109,6 +124,11 @@ try {
     if (-not (Test-Path -LiteralPath $clientExe)) { throw "The USB/IP client executable was not installed at $clientExe" }
     foreach ($serviceName in @('usbip2_ude','usbip2_filter','VBoxUSBMon')) {
         if (-not (Test-Path -LiteralPath ("HKLM:\SYSTEM\CurrentControlSet\Services\" + $serviceName))) { throw "The signed driver service $serviceName was not registered successfully. Review the prerequisite installation logs." }
+    }
+    # The host engine works only while its service runs.
+    if ((Get-Service -Name 'usbipd' -ErrorAction Stop).Status -ne 'Running') {
+        try { Start-Service -Name 'usbipd' }
+        catch { if (-not $restartRequired) { throw "The usbipd service could not be started: $($_.Exception.Message)" } }
     }
     $settingsKey = 'HKLM:\SOFTWARE\UU USB Redirector'
     New-Item -Path $settingsKey -Force | Out-Null

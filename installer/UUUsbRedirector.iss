@@ -1,7 +1,7 @@
 #ifndef ProjectRoot
   #define ProjectRoot "D:\UU USB Redirector"
 #endif
-#define ProductVersion "0.1.0"
+#define ProductVersion "0.2.0"
 
 [Setup]
 AppId={{FF38AF85-B886-4913-85FA-747E0D59DAC9}
@@ -34,7 +34,7 @@ ChangesEnvironment=yes
 DisableWelcomePage=no
 LicenseFile={#ProjectRoot}\installer\LICENSE-AND-NOTICES.txt
 InfoBeforeFile={#ProjectRoot}\installer\INSTALL-NOTES.txt
-VersionInfoVersion=0.1.0.0
+VersionInfoVersion={#ProductVersion}.0
 VersionInfoDescription=USB Relay Setup
 VersionInfoCompany=Unofficial Ujjwal
 VersionInfoProductName=USB Relay

@@ -79,6 +79,8 @@ public sealed class ApplicationController : IAsyncDisposable
     private bool _disposed;
     public event Action<string>? LogMessage;
     public VpnInfo? Vpn { get; private set; }
+    /// <summary>Set once in the application project file, shown everywhere.</summary>
+    public static string Version { get; } = System.Reflection.Assembly.GetEntryAssembly()?.GetName().Version?.ToString(3) ?? "0.0.0";
     public bool HostInstalled => Engine.FindHost() is not null;
     public bool ClientInstalled => Engine.FindClient() is not null;
     public bool IsHosting => _host is not null;
@@ -101,7 +103,7 @@ public sealed class ApplicationController : IAsyncDisposable
     internal ApplicationController((X509Certificate2 Certificate, string Token) identity, Func<VpnInfo?> findVpn, Action verifyFirewall)
     {
         (_certificate, _secret) = identity; _findVpn = findVpn; _verifyFirewall = verifyFirewall;
-        Log($"UU USB Redirector 0.1.0 started (wire v{RadminWireStream.WireVersion}, window {RadminWireStream.SendWindow}). Hardware qualification is pending.");
+        Log($"UU USB Redirector {Version} started (wire v{RadminWireStream.WireVersion}, window {RadminWireStream.SendWindow}). Hardware qualification is pending.");
     }
     public void ReportFault(string source, Exception ex) => Log($"{source}: {ex.GetType().Name}: {ex.Message} {ex.StackTrace}");
     private void SetRemote(string? host, string? code)
@@ -722,7 +724,7 @@ public sealed class ApplicationController : IAsyncDisposable
     public async Task<string> RunDiagnosticsAsync()
     {
         var report = new StringBuilder();
-        report.AppendLine($"UU USB Redirector 0.1.0 · {DateTimeOffset.Now:O}");
+        report.AppendLine($"UU USB Redirector {Version} · {DateTimeOffset.Now:O}");
         report.AppendLine("Release status: hardware validation pending. No flashing/unlocking commands are run.");
         report.AppendLine($"Windows: {Environment.OSVersion}; 64-bit: {Environment.Is64BitOperatingSystem}");
         report.AppendLine($"Radmin: {_findVpn()?.Address ?? "unavailable"}");

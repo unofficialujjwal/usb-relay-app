@@ -1,4 +1,4 @@
-UU USB Redirector 0.1.0 - engineering preview
+UU USB Redirector 0.2.0 - engineering preview
 
 This build uses genuine USB/IP kernel drivers. Real Android passthrough between two Windows PCs has not yet been verified for this application. This is not a production-approved release.
 

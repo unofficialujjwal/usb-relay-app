@@ -8,7 +8,7 @@ internal static class ThemedNotice
 {
     private static bool _showing;
     private static SolidColorBrush Brush(string color) => (SolidColorBrush)new BrushConverter().ConvertFromString(color)!;
-    public static bool Show(Window owner, string title, string message, bool confirm, string confirmLabel = "Stop sharing")
+    public static bool Show(Window owner, string title, string message, bool confirm, string confirmLabel = "Stop sharing", bool destructive = true)
     {
         if (_showing) return false;
         _showing = true;
@@ -37,7 +37,10 @@ internal static class ThemedNotice
             if (confirm)
             {
                 var cancel = new Button { Content = "Cancel", IsCancel = true, MinWidth = 84, Margin = new Thickness(0,0,8,0) }; buttons.Children.Add(cancel);
-                var stop = new Button { Content = confirmLabel, MinWidth = 112, Background = Brush("#55B75050"), BorderBrush = Brush("#66F08080") }; stop.Click += (_,_) => dialog.DialogResult = true; buttons.Children.Add(stop);
+                var stop = new Button { Content = confirmLabel, MinWidth = 112 };
+                if (destructive) { stop.Background = Brush("#55B75050"); stop.BorderBrush = Brush("#66F08080"); }
+                else stop.Style = (Style)Application.Current.FindResource("PrimaryButton");
+                stop.Click += (_,_) => dialog.DialogResult = true; buttons.Children.Add(stop);
                 dialog.Loaded += (_,_) => cancel.Focus();
             }
             else

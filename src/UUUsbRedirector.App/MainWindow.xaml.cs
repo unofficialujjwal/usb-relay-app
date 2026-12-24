@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         AddHandler(Mouse.PreviewMouseWheelEvent, new MouseWheelEventHandler(HandleWheel), true);
         DataContext = _state;
+        VersionText.Text = $"USB Relay {ApplicationController.Version} · Hardware validation pending";
         _controller.LogMessage += OnControllerLog;
         _state.AutoReconnect = _controller.AutoReconnect;
         _state.PropertyChanged += (_, e) =>
@@ -101,7 +102,8 @@ public partial class MainWindow : Window
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
     {
-        AppendLog("USB Relay 0.1.0. Physical Android passthrough has not yet been validated.");
+        AppendLog($"USB Relay {ApplicationController.Version}. Physical Android passthrough has not yet been validated.");
+        await CheckSetupAsync();
         await RunOperationAsync("Checking Radmin VPN and USB drivers…", async () => await _controller.RefreshAsync(), "Ready. Select a mode to begin.");
         if (_closing) return; // Closed during the first check: do not restart timers or the tray icon.
         _refreshTimer.Start();
@@ -333,14 +335,7 @@ public partial class MainWindow : Window
     {
         KeepAwake(_controller.HasActiveSession);
         var vpn = _controller.Vpn;
-        _state.VpnLabel = vpn is null ? "Radmin VPN unavailable" : "Radmin VPN connected";
-        _state.VpnAddress = vpn?.Address ?? "Open Radmin VPN and join your network";
-        _state.VpnIndicator = vpn is null ? "#D9AA69" : "#69BC98";
-        var missing = new List<string>();
-        if (!_controller.HostInstalled) missing.Add("host");
-        if (!_controller.ClientInstalled) missing.Add("receiver");
-        _state.DriverLabel = missing.Count == 0 ? $"USB/IP detected · {_toolsLabel}" : $"Setup needed: {string.Join(" + ", missing)}";
-        _state.DriverIndicator = missing.Count == 0 ? "#A7B5C6" : "#D9AA69";
+        ShowSetup();
         _state.HostingLabel = _controller.IsHosting ? $"Sharing only with {_controller.SharingTarget}" : "Select a receiver, then share a USB device";
         TargetCombo.IsEnabled = true;
         TargetIp.IsEnabled = !_controller.IsHosting;
@@ -349,7 +344,7 @@ public partial class MainWindow : Window
         _state.LocalEmptyTitle = _controller.HostInstalled ? "No USB devices detected" : "Install the USB/IP host driver";
         _state.LocalEmptyDetail = _controller.HostInstalled
             ? "Plug in your Android device. Use Refresh if it does not appear."
-            : "Select Driver setup to configure signed drivers and protected networking.";
+            : "Select Install drivers above to set up the signed drivers and protected networking.";
 
         SyncRows(_state.LocalRows, _controller.LocalDevices.Select(d =>
         {
@@ -577,54 +572,6 @@ public partial class MainWindow : Window
     private async void Diagnostics_Click(object sender, RoutedEventArgs e) =>
         await RunOperationAsync("Running non-destructive USB and Android diagnostics…", async () => AppendLog(await _controller.RunDiagnosticsAsync()), "Diagnostics completed. Review the log for actual results.");
 
-    private async void Setup_Click(object sender, RoutedEventArgs e)
-    {
-        var rebootRequired = false;
-        var completed = false;
-        await RunOperationAsync("Installing signed drivers and firewall rules…", async () =>
-        {
-            var appDirectory = AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar);
-            var projectDirectory = Path.GetDirectoryName(appDirectory)!;
-            var script = Path.Combine(appDirectory, "scripts", "Install-Drivers.ps1");
-            var dependencies = Path.Combine(appDirectory, "dependencies");
-            if (!File.Exists(script))
-            {
-                projectDirectory = Path.GetFullPath(Path.Combine(appDirectory, "..", ".."));
-                script = Path.Combine(projectDirectory, "scripts", "Install-Drivers.ps1");
-                dependencies = Path.Combine(projectDirectory, "dependencies");
-            }
-            if (!File.Exists(script) || !Directory.Exists(dependencies))
-                throw new IOException("Driver setup payload missing. Run the app from the project build/publish folder.");
-            var powershell = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "WindowsPowerShell", "v1.0", "powershell.exe");
-            var startInfo = new ProcessStartInfo(powershell)
-            {
-                UseShellExecute = true,
-                Verb = new System.Security.Principal.WindowsPrincipal(System.Security.Principal.WindowsIdentity.GetCurrent()).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator) ? "open" : "runas",
-                WindowStyle = ProcessWindowStyle.Hidden,
-                Arguments = $"-NoProfile -ExecutionPolicy Bypass -File \"{script}\" -AppDirectory \"{appDirectory}\" -ProjectDirectory \"{projectDirectory}\" -DependencyDirectory \"{dependencies}\""
-            };
-            Process? process;
-            try { process = Process.Start(startInfo); }
-            catch (Win32Exception ex) when (ex.NativeErrorCode == 1223)
-            { throw new OperationCanceledException("Windows administrator approval was canceled. Driver setup did not run.", ex); }
-            using (process)
-            {
-                if (process is null) throw new IOException("Windows did not start driver setup.");
-                await process.WaitForExitAsync();
-                if (process.ExitCode != 0 && process.ExitCode != 3010)
-                    throw new IOException($"Driver setup failed (exit {process.ExitCode}). Open the prerequisites log for details.");
-                rebootRequired = process.ExitCode == 3010;
-            }
-            await _controller.RefreshAsync();
-            completed = true;
-        }, "Signed driver packages and secure firewall rules installed. Engine status refreshed.");
-        if (completed && rebootRequired)
-        {
-            AppendLog("Driver setup requested a Windows restart before USB passthrough can be used.");
-            SetActivity("Signed drivers installed. Restart Windows before connecting USB devices.", "#D9AA69");
-        }
-    }
-
     private void OpenLogs_Click(object sender, RoutedEventArgs e)
     {
         try { OpenPath(_controller.LogDirectory); }
@@ -667,10 +614,10 @@ public partial class MainWindow : Window
 
     private void LogOutput_TextChanged(object sender, TextChangedEventArgs e) { if (sender is TextBox box) box.ScrollToEnd(); }
 
-    internal bool ShowNotice(string title, string message, bool confirm, string confirmLabel = "Stop sharing")
+    internal bool ShowNotice(string title, string message, bool confirm, string confirmLabel = "Stop sharing", bool destructive = true)
     {
         if (_closing || !IsLoaded) return false;
-        return ThemedNotice.Show(this, title, message, confirm, confirmLabel);
+        return ThemedNotice.Show(this, title, message, confirm, confirmLabel, destructive);
     }
     // A bare cancellation is always one of our own time limits; ".NET: A task was canceled" helps nobody.
     private static string Explain(Exception ex) => ex is OperationCanceledException { InnerException: null }
@@ -766,7 +713,7 @@ internal sealed record PeerRow(string Name, string Address, bool AppReady = fals
     public string Label => $"{Name} · {Address} · {Availability}{(string.IsNullOrWhiteSpace(Network) ? "" : " · " + Network)}";
 }
 
-internal sealed class DesktopState : INotifyPropertyChanged
+internal sealed partial class DesktopState : INotifyPropertyChanged
 {
     private string _vpnLabel = "Checking Radmin VPN…";
     private string _vpnAddress = "";

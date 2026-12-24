@@ -15,7 +15,11 @@ internal static class Storage
     {
         var candidates = new List<string>();
         var explicitRoot = Environment.GetEnvironmentVariable("UU_USB_HOME");
-        if (!string.IsNullOrWhiteSpace(explicitRoot)) candidates.Add(explicitRoot);
+        // The installed application is elevated: an environment variable that any program of the user can set
+        // must not redirect its files. The override is for development builds and tests.
+        var programFiles = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        var installed = programFiles.Length > 0 && AppContext.BaseDirectory.StartsWith(programFiles + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        if (!installed && !string.IsNullOrWhiteSpace(explicitRoot)) candidates.Add(explicitRoot);
         // Development layout on the build PCs only. Never create this folder on other PCs.
         const string developmentRoot = @"D:\UU USB Redirector";
         if (Directory.Exists(Path.Combine(developmentRoot, "data"))) candidates.Add(developmentRoot);

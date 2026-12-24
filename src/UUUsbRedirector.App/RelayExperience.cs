@@ -19,7 +19,6 @@ public partial class MainWindow
     private readonly Dictionary<string, DateTime> _missingSince = new(StringComparer.OrdinalIgnoreCase);
     private bool _readinessBusy;
     private bool _historyInitialized;
-    private string _toolsLabel = "Checking Android tools";
     private const int TrayCallback = 0x8000 + 0x61;
     private uint _taskbarCreated;
     private IntPtr _trayIcon;
@@ -31,7 +30,7 @@ public partial class MainWindow
     private void InitializeRelayExperience()
     {
         LoadRelayHistory();
-        _readinessTimer.Tick += async (_, _) => await ProbeAndroidAsync();
+        _readinessTimer.Tick += async (_, _) => { await CheckSetupAsync(); await ProbeAndroidAsync(); };
         _readinessTimer.Start();
         _ = ProbeAndroidAsync();
         InitializeTray();
@@ -87,10 +86,6 @@ public partial class MainWindow
         _readinessBusy = true;
         try
         {
-            var adb = Engine.FindAndroidTool("adb");
-            var fastboot = Engine.FindAndroidTool("fastboot");
-            _toolsLabel = adb is not null && fastboot is not null ? "ADB + Fastboot tools found"
-                : adb is not null ? "Fastboot tools missing" : fastboot is not null ? "ADB tools missing" : "Android tools optional on sharing PC";
             // Do not open ADB/Fastboot endpoints from the background. The external
             // servicing tool must have exclusive access; enumeration alone is not readiness.
             var results = new Dictionary<string, string>(StringComparer.Ordinal);

@@ -26,6 +26,7 @@ USB Relay shares an explicitly authorized physical USB device from one Windows P
 - Automatic reconnect and Android mode-change handling, with a 150-second receiver grace period.
 - Receiver-side automatic driver repair for compatible imported Android interfaces with Device Manager code 28.
 - Optional Google USB Driver r13 and Android platform-tools; host-only PCs may skip Android setup.
+- Setup assistant: detects Radmin VPN, USB drivers, ADB/Fastboot and the Android driver, and offers Install, Repair or Open.
 - Administrator elevation at startup, rather than repeated elevation for normal USB operations.
 - Acrylic-style WPF interface, device icons, connection status, tray controls and history.
 
@@ -138,8 +139,8 @@ Outputs:
 
 ```text
 build/publish/
-installer/USB-Relay-0.1.0-x64-Setup.exe
-installer/USB-Relay-0.1.0-x64-Setup.exe.sha256
+installer/USB-Relay-0.2.0-x64-Setup.exe
+installer/USB-Relay-0.2.0-x64-Setup.exe.sha256
 logs/
 ```
 
@@ -169,7 +170,7 @@ HANDOFF.md                    current state, audit findings and evidence (read f
 
 The archived December 9 build recorded **26/26 automated tests passing**, including TLS authorization, transport pipelining, invitation clock-skew handling and temporary device reboot recovery. The simulated 100 ms RTT transport test moved 128 KiB in about one second; this is not an actual flashing benchmark.
 
-The current source passes **36/36**, including eight simulated two-PC sessions. The archived installer predates these fixes; see [HANDOFF.md](HANDOFF.md).
+The current source passes **37/37**, including eight simulated two-PC sessions. The archived installer predates these fixes; see [HANDOFF.md](HANDOFF.md).
 
 Full two-PC hardware qualification remains pending, including repeated ADB/Fastboot operations, automatic missing-driver repair, mode switching, long-running transfers and third-party firewall compatibility. See [TESTING.md](TESTING.md). This is an engineering preview, not a production-qualified flashing tool.
 

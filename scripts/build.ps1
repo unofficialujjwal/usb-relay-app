@@ -34,7 +34,7 @@ try {
         throw "Installer compilation failed with exit code $LASTEXITCODE"
     }
     Get-Content -LiteralPath $compilerLog -Tail 6 | Write-Output
-    $installer = Join-Path $root 'installer\USB-Relay-0.1.0-x64-Setup.exe'
+    $installer = Join-Path $root 'installer\USB-Relay-0.2.0-x64-Setup.exe'
     $digest = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
     Set-Content -LiteralPath ($installer + '.sha256') -Value ($digest + '  ' + (Split-Path -Leaf $installer)) -Encoding ASCII
     Write-Output "Installer ready: $installer"
