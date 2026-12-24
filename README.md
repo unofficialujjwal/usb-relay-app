@@ -7,7 +7,7 @@
 
   Windows USB redirection over Radmin VPN · By **Unofficial Ujjwal**
 
-  [Download installer](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.1.0-20261209) · [Installation notes](installer/INSTALL-NOTES.txt) · [Hardware tests](TESTING.md)
+  [Download installer](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.0) · [Installation notes](installer/INSTALL-NOTES.txt) · [Hardware tests](TESTING.md)
 
   Windows 11 x64 · C# / .NET 10 · WPF · Private engineering preview
 </div>
@@ -33,7 +33,7 @@ USB Relay shares an explicitly authorized physical USB device from one Windows P
 ## Installation and usage
 
 1. Install Radmin VPN separately on two Windows 11 x64 PCs and join the same trusted network.
-2. Download the same USB Relay installer from the private [recovery release](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.1.0-20261209).
+2. Download the same USB Relay installer from the private [0.2.0 release](https://github.com/unofficialujjwal/usb-relay/releases/tag/v0.2.0).
 3. Install on both PCs, approving administrator elevation. The installer includes the .NET runtime and original signed USB/IP installers.
 4. On the receiver, enable optional Android setup if necessary. Internet access and Google license acceptance are required for these downloads. Host-only PCs may skip this option.
 5. Restart Windows if setup requests it.
@@ -92,29 +92,23 @@ gh repo clone unofficialujjwal/usb-relay "D:\UU USB Redirector"
 Set-Location "D:\UU USB Redirector"
 ```
 
-For the exact source associated with the archived installer, use the release tag in a fresh clone:
+For the exact source of a released installer, check out its tag in a fresh clone:
 
 ```powershell
-git checkout v0.1.0-20261209
+git checkout v0.2.0
 ```
 
 ### Recover the compiled installer directly
 
-No compilation is needed to recover the archived installer.
+No compilation is needed. The hash must match the `.sha256` file from the same release.
 
 ```powershell
-gh release download v0.1.0-20261209 --repo unofficialujjwal/usb-relay --pattern "USB-Relay-0.1.0-x64-Setup.exe*"
-Get-FileHash .\USB-Relay-0.1.0-x64-Setup.exe -Algorithm SHA256
+gh release download v0.2.0 --repo unofficialujjwal/usb-relay --pattern "USB-Relay-0.2.0-x64-Setup.exe*"
+Get-FileHash .\USB-Relay-0.2.0-x64-Setup.exe -Algorithm SHA256
+Get-Content .\USB-Relay-0.2.0-x64-Setup.exe.sha256
 ```
 
-**Archived build:** December 9, 2026 · 81,627,787 bytes  
-**Source commit:** `6038c590b7a5f07fd1666e1dadb479b425ac2519`
-
-Expected installer SHA-256:
-
-```text
-80712C5A923A4F4B7C6B303FBC4DFB7A5E66AFD1257CD1257A08BE502D56D362
-```
+The earlier build stays available as `v0.1.0-20261209` (SHA-256 `80712C5A923A4F4B7C6B303FBC4DFB7A5E66AFD1257CD1257A08BE502D56D362`). It does not contain the 0.2.0 fixes.
 
 The USB Relay installer itself is not Authenticode signed; the bundled original driver installers are signed.
 
@@ -170,7 +164,7 @@ HANDOFF.md                    current state, audit findings and evidence (read f
 
 The archived December 9 build recorded **26/26 automated tests passing**, including TLS authorization, transport pipelining, invitation clock-skew handling and temporary device reboot recovery. The simulated 100 ms RTT transport test moved 128 KiB in about one second; this is not an actual flashing benchmark.
 
-The current source passes **37/37**, including eight simulated two-PC sessions. The archived installer predates these fixes; see [HANDOFF.md](HANDOFF.md).
+The current source passes **37/37**, including eight simulated two-PC sessions. See [HANDOFF.md](HANDOFF.md).
 
 Full two-PC hardware qualification remains pending, including repeated ADB/Fastboot operations, automatic missing-driver repair, mode switching, long-running transfers and third-party firewall compatibility. See [TESTING.md](TESTING.md). This is an engineering preview, not a production-qualified flashing tool.
 

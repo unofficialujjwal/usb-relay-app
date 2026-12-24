@@ -2,7 +2,7 @@
 
 **Rule:** read this file before touching the project, and answer questions about project state from it (and the code), never from memory. Every change must update it: section 4 (what changed and why), section 5 (evidence), section 6 (what is still open), section 8 (log).
 
-Last updated: 2026-12-24 · Branch: `claude/peaceful-mccarthy-sjijro` · Base: `b99d79a` · Product version: 0.2.0 (unreleased)
+Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.0, release tag `v0.2.0`
 
 ## 1. What it is
 
@@ -47,6 +47,8 @@ dotnet tests/UUUsbRedirector.Tests/bin/Release/net10.0-windows/UUUsbRedirector.T
 ```bash
 ip link add RadminVPN type bridge && ip addr add 26.10.0.1/8 dev RadminVPN && ip addr add 26.10.0.2/8 dev RadminVPN && ip link set RadminVPN up
 ```
+
+**Installer without Windows** (used for 0.2.0): in a clean clone, put the four packages from `dependencies/manifest.json` into `dependencies/` and verify their hashes; run the `dotnet publish` line of `build.ps1` with `-p:EnableWindowsTargeting=true`; extract the pinned Inno Setup package and run `ISCC.exe /DProjectRoot=Z:\path\to\clone Z:\path\to\clone\installer\UUUsbRedirector.iss` with 32-bit Wine.
 
 **UI check without Windows:** publish for win-x64 and run under Wine 9 with `env -i`, with fonts named "Segoe UI" and "Arial" registered in the prefix. Wine has no usable CNG, so identity creation fails; work on a scratch copy with `Storage.LoadIdentity` stubbed. **Always start the app after XAML edits:** a clean build does not prove that XAML loads (this caught two crashes on 2026-12-24).
 
@@ -120,25 +122,27 @@ Bugs fixed at the same time:
 | Setup assistant under Wine, simulated states | Nothing installed, damaged, partly installed and ready render correctly; license dialog opens; clicking Radmin Install gives the expected status. The real check code runs without errors. A real browser and real installs were not tested |
 | Close without VPN | Before: stuck after 20 s. After: closes |
 | PowerShell scripts | Syntax parsed only |
+| 0.2.0 installer under Wine (PowerShell stubbed, so no drivers) | Installs and uninstalls with exit 0; every application file matches the build; nothing left behind |
 
 ## 6. Not verified / still open
 
 - **No real hardware or Windows run of this code.** Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
-- The scripts and `.iss` changes were not executed; the installer was not rebuilt. **The published release `v0.1.0-20261209` does not contain these fixes.**
+- The scripts and `.iss` changes were not executed; the 0.2.0 installer was built on Linux (section 3) and never run on real Windows. Release `v0.1.0-20261209` remains available and does not contain these fixes.
 - Install, Repair and Open buttons have never run on real Windows. Radmin VPN detection uses the uninstall entry and `RvRvpnGui.exe`; confirm both on a real PC.
 - The app installer is not code-signed.
 - Installed outside Program Files, or run as a development build, the elevated app may use user-writable data/log folders. Acceptable for a trusted single-user PC.
 
 ## 7. Next steps
 
-1. Build on Windows with `scripts\build.ps1`, install on both PCs.
-2. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
-3. Publish 0.2.0 as a new private release (needs the owner's approval).
+1. Install release `v0.2.0` on both Windows PCs.
+2. Try the setup assistant on a PC without Radmin VPN and drivers.
+3. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
 
 Never commit identities, pairing codes, logs or downloaded binaries. Do not merge or release without the owner's approval.
 
 ## 8. Change log
 
+- **2026-12-24** — PR 1 merged and 0.2.0 released with the owner's approval. Hash: `.sha256` file in the release.
 - **2026-12-24** — Setup assistant (section 4b), driver repair, version 0.2.0, 1 new test (37).
 - **2026-12-24** — Full audit; everything in section 4; 10 new tests; this file and `CLAUDE.md` added.
 - **2026-12-09** — Release `v0.1.0-20261209` (source `6038c59`), 26 tests.
