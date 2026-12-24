@@ -1,4 +1,4 @@
-# Hardware qualification — UU USB Redirector 0.2.2
+# Hardware qualification — UU USB Redirector 0.2.3
 
 Status: engineering preview; real two-PC USB/IP validation pending.
 

@@ -6,13 +6,15 @@ namespace UUUsbRedirector.Setup;
 
 public static class Program
 {
-    private static readonly string[] Unattended = { "/SILENT", "/VERYSILENT", "/?", "/HELP" };
+    private static readonly string[] WithoutWindow = { "/VERYSILENT", "/?", "/HELP" };
 
     [STAThread]
     public static int Main(string[] args)
     {
-        // Scripts keep working as before: silent switches go to the Inno Setup package unchanged.
-        if (args.Any(a => Unattended.Contains(a, StringComparer.OrdinalIgnoreCase)))
+        // /SILENT shows this window and installs without a click. /VERYSILENT, and /SILENT where nobody
+        // can see a window (a service), go to the Inno Setup package unchanged.
+        var silent = args.Contains("/SILENT", StringComparer.OrdinalIgnoreCase);
+        if (args.Any(a => WithoutWindow.Contains(a, StringComparer.OrdinalIgnoreCase)) || (silent && !Environment.UserInteractive))
         {
             using var engine = Engine.Extract();
             return engine.Run(args);
@@ -27,7 +29,7 @@ public static class Program
             if (app.MainWindow is SetupWindow { IsLoaded: true } window) window.ShowFailure(e.Exception.Message);
             else { MessageBox.Show("USB Relay Setup could not start.\n\n" + e.Exception.Message, "USB Relay Setup", MessageBoxButton.OK, MessageBoxImage.Error); app.Shutdown(1); }
         };
-        var setup = new SetupWindow();
+        var setup = new SetupWindow(silent ? args : null);
         app.Run(setup);
         return setup.ExitCode;
     }

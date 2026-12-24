@@ -2,7 +2,7 @@
 
 **Rule:** read this file before touching the project, and answer questions about project state from it (and the code), never from memory. Every change must update it: section 4 (what changed and why), section 5 (evidence), section 6 (what is still open), section 8 (log).
 
-Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.2
+Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.3
 
 ## 1. What it is
 
@@ -120,7 +120,8 @@ Requested by the owner: the hide-to-tray button looked like a driver installer, 
 - **Installer:** `USB-Relay-x.y.z-x64-Setup.exe` is now a small WPF window on .NET Framework 4.8, which is part of Windows 11. It embeds the Inno Setup package, runs it with `/VERYSILENT` and shows its progress. Files, drivers, upgrade and uninstall are still done by Inno Setup and the same scripts, with the same AppId.
 - The window runs without administrator rights; the package asks for them. This keeps "copy usb_driver to Documents" working for the signed-in user.
 - The package reports phase, progress and failure through a registered window message (`/NOTIFY=<hwnd>`). The numbers are defined in both the `.iss` and `SetupWindow.xaml.cs`; change them together. `/ANDROID=1` selects the Android tools.
-- `/SILENT` and `/VERYSILENT` go straight to the package without the window.
+- **0.2.3:** `/SILENT` shows the setup window, installs without a click, and closes 3 s after success or 8 s after a failure. It passes the caller's other switches to the package. If a restart is needed it asks, unless `/NORESTART` is given. Exit codes for scripts stay as they were: 0, 20 + phase, and the `/RESTARTEXITCODE` value (default 0) when a restart is needed. `/VERYSILENT` goes straight to the package and shows nothing; so does `/SILENT` without a desktop session.
+  Root cause: before 0.2.3 `/SILENT` skipped the window, and Inno Setup then showed its own plain progress window. The owner saw it on STRIX.
 - **Fixed:** a failed driver or Android step ended a silent install with exit code 0 and a dialog. It now returns 20 + phase (23 drivers, 24 Android) without a dialog. "Restart needed" reaches the window as exit code 3010.
 - The uninstaller still has the standard Inno Setup look.
 
@@ -151,10 +152,13 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | Setup assistant under Wine, simulated states | Nothing installed, damaged, partly installed and ready render correctly; license dialog opens; clicking Radmin Install gives the expected status. The real check code runs without errors. A real browser and real installs were not tested |
 | Setup window under Wine, real package, PowerShell replaced by a stub | Install with and without Android tools, update, driver failure (exit 23), folder failure, retry, and restart needed (3010) all show the right screen; temporary files removed |
 | App with the shared theme under Wine | Share, Receive and Settings render as before, with the new tray button |
+| 0.2.3 `/SILENT` under Wine, real package, PowerShell stubbed | Success with Android and `/LOG` (0), driver failure (23), `/RESTARTEXITCODE=77` with `/NORESTART` (77), custom `/DIR` with a space, and restart question all work in the new window; `/VERYSILENT` shows no window; temporary files removed; installing by click still works |
+| Released 0.2.3 on LOQ (Windows 11), built from `28a81de`, SHA-256 `FF55FE6B…1D7480` | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`: the setup window showed every phase, the old window never appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, temporary files removed, app opens and responds. No USB device was shared |
 | Close without VPN | Before: stuck after 20 s. After: closes |
 | PowerShell scripts | Syntax parsed. Driver, Android and Documents scripts also ran on LOQ, see the next rows |
 | 0.2.2 on LOQ (Windows 11), first build `a125f37` | Upgrade from 0.2.1 by the owner: app, drivers and Android tools installed; copy to Documents failed (section 4c) |
-| 0.2.2 on LOQ, build `21197d0`, SHA-256 `388D261B…9AC5` | Reinstalled over the build above with Android tools on: "USB Relay is ready". usbipd-win reinstalled in place, USBip verified and kept, one working virtual controller, four driver services running, platform-tools 37.0.3, Documents copy exits 0 with OneDrive. The app opens and responds. This build was not tested as an upgrade from 0.2.1, and no USB device was shared |
+| 0.2.2 on LOQ, build `21197d0`, SHA-256 `388D261B…9AC5` | Reinstalled over the build above with Android tools on: "USB Relay is ready". usbipd-win reinstalled in place, USBip verified and kept, one working virtual controller, four driver services running, platform-tools 37.0.3, Documents copy exits 0 with OneDrive. The app opens and responds. No USB device was shared |
+| Released 0.2.2 on STRIX (Windows 11), downloaded from the release | Silent upgrade from 0.2.1 with `/ANDROID=1`, app open: setup closed the app, exit 0. usbipd-win reinstalled in place, USBip kept, one working virtual controller, four driver services running, firewall rules present, platform-tools 37.0.3, no Documents error with OneDrive. The app opens and responds. No USB device was shared |
 | 0.2.2 repeat installation under Wine (PowerShell stubbed) | A stale file in the app folder is removed, `platform-tools` stays, every other file matches the build; a failed Documents copy ends on the success page with a note |
 | Released 0.2.1 installer | Built on Windows from `c8876d1`, SHA-256 `1073121E…EFD3D7`, uploaded file verified. Upgraded one Windows 11 PC from 0.2.0: exit 0, driver services running, app window opens. Clean first installation, VPN and USB not tested |
 | Released 0.2.0 installer | Built on Windows with `build.ps1 -SkipTests` from `6a501a9`; pinned packages verified; uploaded file downloaded again and SHA-256 `565A8E92…43A308` matched. Upgrade on a real PC: files updated, driver step failed (change log) |
@@ -172,7 +176,7 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 
 ## 7. Next steps
 
-1. Install release `v0.2.2` on both Windows PCs.
+1. LOQ has 0.2.3, STRIX has 0.2.2. The app is the same in both, so STRIX needs no update. Share a non-critical phone from STRIX and receive it on LOQ.
 2. Try the setup assistant on a PC without Radmin VPN and drivers.
 3. Run the TESTING.md matrix with a non-critical phone; read-only commands first.
 
@@ -180,6 +184,9 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2026-12-24** — `v0.2.3` published from `28a81de` and PR 7 merged with the owner's approval, after the test in section 5. The uploaded installer was downloaded again and its SHA-256 matched. Documentation only.
+- **2026-12-24** — Version 0.2.3: `/SILENT` uses the setup window in the app's design (section 4c). The app itself is unchanged.
+- **2026-12-24** — 0.2.2 installed on STRIX as an upgrade from 0.2.1 (section 5). Documentation only.
 - **2026-12-24** — `v0.2.2` published from `21197d0` and PR 6 merged with the owner's approval. The uploaded installer was downloaded again and its SHA-256 `388D261B…9AC5` matched. Documentation only.
 - **2026-12-24** — Repeat installations made clean, and OneDrive Documents folders accepted, after the owner's first 0.2.2 run on LOQ failed at the Documents copy (section 4c). Verified by a reinstall on LOQ (section 5).
 - **2026-12-24** — Version 0.2.2: new tray button, setup window in the app's design, honest exit codes for unattended installs (section 4c). Styles moved from `App.xaml` and `MainWindow.xaml` to `Theme.xaml` without changes. README screenshots renewed.
