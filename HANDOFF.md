@@ -162,7 +162,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 ## 8. Change log
 
 - **2026-12-24** — Version 0.2.2: new tray button, setup window in the app's design, honest exit codes for unattended installs (section 4c). Styles moved from `App.xaml` and `MainWindow.xaml` to `Theme.xaml` without changes. README screenshots renewed.
-- **2026-12-24** — README rewritten: direct 0.2.1 download, screenshots, install, use and troubleshooting steps. Screenshots come from a scratch build with sample data under Wine. When releasing, update the version, download links and hash in README.
+- **2026-12-24** — README rewritten: direct 0.2.1 download, screenshots, install, use and troubleshooting steps. Screenshots come from a scratch build with sample data under Wine. When releasing, update the version and download links in README and `docs/images/download.svg` (the hash is only in the `.sha256` file since 0.2.2).
 - **2026-12-24** — 0.2.1 installed on the second PC as an upgrade from 0.1.1: exit 0, driver services running. The app was not opened there, and no USB device was shared yet.
 - **2026-12-24** — PR 3 merged and `v0.2.1` published with the owner's approval, after the upgrade test in section 5. Documentation only.
 - **2026-12-24** — Version 0.2.1: driver setup fix below. `build.ps1` no longer lets the .NET SDK add a localhost certificate and a user PATH entry to the build PC. Release rule: test the installer as an upgrade on a real PC before publishing.
