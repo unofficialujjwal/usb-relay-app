@@ -1,7 +1,8 @@
+; The package inside the setup window (src/UUUsbRedirector.Setup), which runs it silently and shows its progress.
 #ifndef ProjectRoot
   #define ProjectRoot "D:\UU USB Redirector"
 #endif
-#define ProductVersion "0.2.1"
+#define ProductVersion "0.2.2"
 
 [Setup]
 AppId={{FF38AF85-B886-4913-85FA-747E0D59DAC9}
@@ -17,8 +18,8 @@ PrivilegesRequired=admin
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
 MinVersion=10.0.22000
-OutputDir={#ProjectRoot}\installer
-OutputBaseFilename=USB-Relay-{#ProductVersion}-x64-Setup
+OutputDir={#ProjectRoot}\build\engine
+OutputBaseFilename=USB-Relay-Package
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
@@ -79,17 +80,69 @@ Type: filesandordirs; Name: "{app}\platform-tools"
 Type: filesandordirs; Name: "{app}\android"
 
 [Code]
+// Numbers shared with src/UUUsbRedirector.Setup/SetupWindow.xaml.cs.
+const
+  MsgPhase = 1;
+  MsgProgress = 2;
+  MsgFailure = 3;
+  PhaseSecure = 1;
+  PhaseFiles = 2;
+  PhaseDrivers = 3;
+  PhaseAndroid = 4;
+  PhaseDocuments = 5;
+
 var
   DriverRestartRequired: Boolean;
+  FailureExitCode: Integer;
+  NotifyWindow, NotifyMessage: Longint;
   GoogleLicensePage: TInputOptionWizardPage;
+
+procedure Notify(Kind, Value: Longint);
+begin
+  if NotifyWindow <> 0 then
+    PostMessage(NotifyWindow, NotifyMessage, Kind, Value);
+end;
+
+// RaiseException after the files are copied shows a dialog even in silent mode and still ends with exit code 0.
+// Unattended runs report the failure through the setup window and the exit code (20 + phase) instead.
+procedure Fail(Phase, ExitCode: Integer; Text: String);
+begin
+  if (ExitCode < 0) or (ExitCode > 65535) then
+    ExitCode := 1;
+  Log('Failed: ' + Text);
+  Notify(MsgFailure, Phase * 65536 + ExitCode);
+  if (Phase = PhaseSecure) or not WizardSilent then
+    RaiseException(Text);
+  FailureExitCode := 20 + Phase;
+end;
+
+function GetCustomSetupExitCode(): Integer;
+begin
+  Result := FailureExitCode;
+  // /RESTARTEXITCODE is not applied when this function exists and returns 0, so tell the setup window here.
+  if (Result = 0) and DriverRestartRequired and (NotifyWindow <> 0) then
+    Result := 3010;
+end;
+
+procedure CurInstallProgressChanged(CurProgress, MaxProgress: Integer);
+begin
+  if MaxProgress > 0 then
+    Notify(MsgProgress, Round(1000.0 * CurProgress / MaxProgress));
+end;
 
 procedure InitializeWizard();
 begin
+  NotifyWindow := StrToIntDef(ExpandConstant('{param:notify|0}'), 0);
+  if NotifyWindow <> 0 then
+    NotifyMessage := RegisterWindowMessage('UUUsbRedirector.Setup.Progress');
   GoogleLicensePage := CreateInputOptionPage(wpLicense, 'Android tools and driver', 'Optional Android servicing components',
     'For sharing a phone from this PC, Android drivers are not required. Choose the first option to skip Android components. For receiving Android devices, choose the second option after reading the Google SDK license at https://developer.android.com/tools/releases/platform-tools/ and https://developer.android.com/studio/run/win-usb. Internet is required for the second option.', True, False);
   GoogleLicensePage.Add('Share only / skip Android drivers and tools');
   GoogleLicensePage.Add('Install ADB, Fastboot and Google USB Driver; I accept the Android SDK License Agreement');
-  GoogleLicensePage.SelectedValueIndex := 0;
+  if ExpandConstant('{param:android|0}') = '1' then
+    GoogleLicensePage.SelectedValueIndex := 1
+  else
+    GoogleLicensePage.SelectedValueIndex := 0;
 end;
 
 function NeedRestart(): Boolean;
@@ -104,42 +157,58 @@ var
 begin
   if CurStep = ssInstall then
   begin
+    Notify(MsgPhase, PhaseSecure);
     WizardForm.StatusLabel.Caption := 'Securing application and driver installation directories...';
     ExtractTemporaryFile('Secure-Installation.ps1');
     if CompareText(GetSHA256OfFile(ExpandConstant('{tmp}\Secure-Installation.ps1')), '{#GetSHA256OfFile(ProjectRoot + "\scripts\Secure-Installation.ps1")}') <> 0 then
       RaiseException('The embedded installation security script failed its integrity check.');
     Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\Secure-Installation.ps1') + '" -AppDirectory "' + ExpandConstant('{app}') + '"';
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-      RaiseException('Could not secure the installation directory.');
+      Fail(PhaseSecure, 0, 'Could not secure the installation directory.');
     if ExitCode <> 0 then
-      RaiseException('Could not secure the installation directory (exit code ' + IntToStr(ExitCode) + '). Select a dedicated product folder on an NTFS drive.');
+      Fail(PhaseSecure, ExitCode, 'Could not secure the installation directory (exit code ' + IntToStr(ExitCode) + '). Select a dedicated product folder on an NTFS drive.');
+    Notify(MsgPhase, PhaseFiles);
   end
   else if CurStep = ssPostInstall then
   begin
+    Notify(MsgPhase, PhaseDrivers);
     WizardForm.StatusLabel.Caption := 'Installing verified USB/IP drivers and Radmin firewall rules...';
     Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\Install-Drivers.ps1') + '" -AppDirectory "' + ExpandConstant('{app}') + '"';
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-      RaiseException('The signed driver installer could not be started. See the logs folder beside the application directory.');
+    begin
+      Fail(PhaseDrivers, 0, 'The signed driver installer could not be started. See the logs folder beside the application directory.');
+      Exit;
+    end;
     if ExitCode = 3010 then
       DriverRestartRequired := True
     else if ExitCode <> 0 then
-      RaiseException('USB/IP driver setup failed (exit code ' + IntToStr(ExitCode) + '). Review logs in the project folder before using sharing or receiving. Run setup again to repair.');
-    if GoogleLicensePage.SelectedValueIndex = 1 then
     begin
+      Fail(PhaseDrivers, ExitCode, 'USB/IP driver setup failed (exit code ' + IntToStr(ExitCode) + '). Review logs in the project folder before using sharing or receiving. Run setup again to repair.');
+      Exit;
+    end;
+    if GoogleLicensePage.SelectedValueIndex <> 1 then
+      Exit;
+    Notify(MsgPhase, PhaseAndroid);
     WizardForm.StatusLabel.Caption := 'Downloading Android platform-tools and installing signed Google USB driver...';
     Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\Install-AndroidTools.ps1') + '" -AppDirectory "' + ExpandConstant('{app}') + '"';
     if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-      RaiseException('Android component setup could not start.');
+    begin
+      Fail(PhaseAndroid, 0, 'Android component setup could not start.');
+      Exit;
+    end;
     if ExitCode = 3010 then
       DriverRestartRequired := True
     else if ExitCode <> 0 then
-      RaiseException('Android component setup failed (exit ' + IntToStr(ExitCode) + '). See the Android setup log in the product logs directory.');
+    begin
+      Fail(PhaseAndroid, ExitCode, 'Android component setup failed (exit ' + IntToStr(ExitCode) + '). See the Android setup log in the product logs directory.');
+      Exit;
+    end;
+    Notify(MsgPhase, PhaseDocuments);
     WizardForm.StatusLabel.Caption := 'Preparing usb_driver in your Documents folder...';
     Parameters := '-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + ExpandConstant('{app}\scripts\Install-AndroidTools.ps1') + '" -Mode CopyDocuments -AppDirectory "' + ExpandConstant('{app}') + '"';
     if not ExecAsOriginalUser(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'), Parameters, '', SW_HIDE, ewWaitUntilTerminated, ExitCode) then
-      RaiseException('Could not copy usb_driver to the installing user Documents folder.');
-    if ExitCode <> 0 then
-      RaiseException('Documents driver copy failed (exit ' + IntToStr(ExitCode) + ').');
-    end;
+      Fail(PhaseDocuments, 0, 'Could not copy usb_driver to the installing user Documents folder.')
+    else if ExitCode <> 0 then
+      Fail(PhaseDocuments, ExitCode, 'Documents driver copy failed (exit ' + IntToStr(ExitCode) + ').');
   end;
 end;

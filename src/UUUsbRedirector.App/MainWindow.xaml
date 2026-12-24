@@ -8,16 +8,6 @@
  UseLayoutRounding="True" SnapsToDevicePixels="True">
  <shell:WindowChrome.WindowChrome><shell:WindowChrome CaptionHeight="0" ResizeBorderThickness="0" GlassFrameThickness="-1" CornerRadius="0" UseAeroCaptionButtons="False"/></shell:WindowChrome.WindowChrome>
  <Window.Resources>
-  <Style x:Key="Panel" TargetType="Border">
-   <Setter Property="Background" Value="#33050911"/><Setter Property="BorderBrush" Value="#24FFFFFF"/>
-   <Setter Property="BorderThickness" Value="1"/><Setter Property="CornerRadius" Value="14"/><Setter Property="Padding" Value="14"/>
-  </Style>
-  <Style x:Key="SmallText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-   <Setter Property="Foreground" Value="#C4CAD4"/><Setter Property="FontSize" Value="12"/><Setter Property="TextWrapping" Value="Wrap"/>
-  </Style>
-  <Style x:Key="StepTitle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-   <Setter Property="FontSize" Value="14"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="TextWrapping" Value="Wrap"/>
-  </Style>
   <Style x:Key="DeviceButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
    <Setter Property="MinHeight" Value="30"/><Setter Property="MinWidth" Value="72"/><Setter Property="Padding" Value="12,5"/><Setter Property="FontSize" Value="12"/><Setter Property="Background" Value="#234D9CF4"/><Setter Property="Foreground" Value="#B7D7FF"/><Setter Property="BorderBrush" Value="#435FA4FF"/>
    <Style.Triggers><DataTrigger Binding="{Binding Active}" Value="True"><Setter Property="Background" Value="#30F28B95"/><Setter Property="BorderBrush" Value="#45F28B95"/><Setter Property="Foreground" Value="#F6A5AE"/></DataTrigger></Style.Triggers>
@@ -134,7 +124,7 @@
    </StackPanel>
    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
     <Button Style="{StaticResource ToolbarButton}" Click="Refresh_Click" ToolTip="Refresh devices" AutomationProperties.Name="Refresh devices"><Viewbox Width="19" Height="19" Margin="0" VerticalAlignment="Center" HorizontalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M 20.5,9 A 8.5,8.5 0 1 0 19.5,17.2 M 20.5,3.8 V 9 H 15.3" Stroke="#DDE3ED" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button>
-    <Button Style="{StaticResource ToolbarButton}" Margin="6,0,0,0" Click="Tray_Click" ToolTip="Hide to system tray (USB sessions keep running)" AutomationProperties.Name="Hide to system tray"><Viewbox Width="19" Height="19"><Canvas Width="24" Height="24"><Path Data="M 12,3 V 13 M 8,9 L 12,13 L 16,9 M 3,15 V 20 Q 3,21 4,21 H 20 Q 21,21 21,20 V 15 M 3,15 H 8 L 10,17 H 14 L 16,15 H 21" Stroke="#DDE3ED" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button><Button Style="{StaticResource ToolbarButton}" Margin="6,0,0,0" Click="SettingsNav_Click" ToolTip="Settings" AutomationProperties.Name="Settings"><Viewbox Width="19" Height="19" Margin="0" VerticalAlignment="Center" HorizontalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M 9.7,3 H 14.3 L 14.9,5.7 L 17.2,7 L 19.8,6.2 L 22,10 L 20,11.9 V 12.1 L 22,14 L 19.8,17.8 L 17.2,17 L 14.9,18.3 L 14.3,21 H 9.7 L 9.1,18.3 L 6.8,17 L 4.2,17.8 L 2,14 L 4,12.1 V 11.9 L 2,10 L 4.2,6.2 L 6.8,7 L 9.1,5.7 Z M 15.5,12 A 3.5,3.5 0 1 1 8.5,12 A 3.5,3.5 0 1 1 15.5,12" Stroke="#DDE3ED" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button>
+    <Button Style="{StaticResource ToolbarButton}" Margin="6,0,0,0" Click="Tray_Click" ToolTip="Hide to system tray (USB sessions keep running)" AutomationProperties.Name="Hide to system tray"><Viewbox Width="19" Height="19"><Canvas Width="24" Height="24"><Path Data="M 21,9.5 V 7.5 A 3,3 0 0 0 18,4.5 H 6 A 3,3 0 0 0 3,7.5 V 16.5 A 3,3 0 0 0 6,19.5 H 9.5" Stroke="#DDE3ED" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/><Rectangle Canvas.Left="12.5" Canvas.Top="12.5" Width="9.5" Height="7.5" RadiusX="2.2" RadiusY="2.2" Fill="#DDE3ED"/></Canvas></Viewbox></Button><Button Style="{StaticResource ToolbarButton}" Margin="6,0,0,0" Click="SettingsNav_Click" ToolTip="Settings" AutomationProperties.Name="Settings"><Viewbox Width="19" Height="19" Margin="0" VerticalAlignment="Center" HorizontalAlignment="Center" Stretch="Uniform"><Canvas Width="24" Height="24"><Path Data="M 9.7,3 H 14.3 L 14.9,5.7 L 17.2,7 L 19.8,6.2 L 22,10 L 20,11.9 V 12.1 L 22,14 L 19.8,17.8 L 17.2,17 L 14.9,18.3 L 14.3,21 H 9.7 L 9.1,18.3 L 6.8,17 L 4.2,17.8 L 2,14 L 4,12.1 V 11.9 L 2,10 L 4.2,6.2 L 6.8,7 L 9.1,5.7 Z M 15.5,12 A 3.5,3.5 0 1 1 8.5,12 A 3.5,3.5 0 1 1 15.5,12" Stroke="#DDE3ED" StrokeThickness="1.75" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"/></Canvas></Viewbox></Button>
    </StackPanel>
   </Grid>
   <TabControl Grid.Row="3" x:Name="ModeTabs" SelectedIndex="0" ItemContainerStyle="{StaticResource SegmentTab}" SelectionChanged="ModeChanged">

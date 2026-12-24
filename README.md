@@ -55,9 +55,11 @@ You need two Windows 11 x64 PCs, each with [Radmin VPN](https://www.radmin-vpn.c
 
 1. **[Download USB Relay 0.2.1](https://github.com/unofficialujjwal/usb-relay/releases/download/v0.2.1/USB-Relay-0.2.1-x64-Setup.exe)** and run it. Approve the administrator prompt.
 2. The installer is not code-signed, so SmartScreen may warn you. Check the [SHA-256](#verify-the-download) first, then choose **More info → Run anyway**.
-3. On the PC that will **receive** a phone, choose the option that installs ADB, Fastboot and the Google USB Driver. It needs internet access and acceptance of Google's license. A PC that only shares can skip it.
-4. Restart Windows if setup asks for it.
+3. On the PC that will **receive** a phone, turn on **Android tools** (ADB, Fastboot and the Google USB driver). This needs internet access and accepts Google's license. A PC that only shares can skip it.
+4. Select **Install** (or **Update**), and restart Windows if setup asks for it.
 5. Open **Settings → Drivers and setup** and check that the note is green.
+
+<p align="center"><img src="docs/images/installer.png" alt="USB Relay Setup window with location, desktop shortcut and Android tools" width="620"></p>
 
 > [!IMPORTANT]
 > Do not install 0.2.0. Its driver step fails when it upgrades an older version. Version 0.2.1 fixes this.
@@ -164,7 +166,7 @@ Run from the project root:
 .\scripts\build.ps1
 ```
 
-This runs the automated tests (`-SkipTests` to skip), restores NuGet dependencies, publishes the self-contained Windows x64 application and compiles the installer.
+This runs the automated tests (`-SkipTests` to skip), restores NuGet dependencies, publishes the self-contained Windows x64 application compiles the Inno Setup package and builds the setup window around it.
 
 Outputs:
 
@@ -190,6 +192,7 @@ src/UUUsbRedirector.App/       WPF interface, tray and driver repair
 src/UUUsbRedirector.Core/      discovery, TLS and USB/IP transport
 tests/                        automated regression checks
 scripts/                      build, driver setup and diagnostics
+src/UUUsbRedirector.Setup/    Setup window that carries and runs the installer package
 installer/                    Inno Setup recipe and documentation
 docs/images/                  README screenshots (sample data)
 dependencies/                 package manifest and license notices

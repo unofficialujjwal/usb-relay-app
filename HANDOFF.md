@@ -2,7 +2,7 @@
 
 **Rule:** read this file before touching the project, and answer questions about project state from it (and the code), never from memory. Every change must update it: section 4 (what changed and why), section 5 (evidence), section 6 (what is still open), section 8 (log).
 
-Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.1, release tag `v0.2.1`
+Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.2
 
 ## 1. What it is
 
@@ -26,6 +26,8 @@ phone → usbipd-win 5.3.0 (TCP 3240, loopback) → SecureHost ══ TLS + pinn
 | `…/SetupCheck.cs` | Read-only check of Radmin VPN, USB/IP drivers, ADB/Fastboot, Android driver |
 | `src/UUUsbRedirector.App/` | WPF UI. `SetupExperience.cs` = install buttons and the Drivers and setup list. `RelayExperience.cs` = tray, history, driver probe. `ImportedAndroidRepair.cs` = driver repair, also runs elevated through `--repair-imported-android` |
 | `tests/UUUsbRedirector.Tests/` | Console test program; `Simulation.cs` = two real controllers with a fake USB engine |
+| `…/App/Theme.xaml` | Styles shared by the app and the setup window |
+| `src/UUUsbRedirector.Setup/` | Setup window (section 4c) |
 | `scripts/`, `installer/` | Build, driver setup, Inno Setup recipe |
 
 `RadminMembers.cs` is unused. `scripts/Apply-*-Update.*` refer to preview folders that are not in the repository.
@@ -48,7 +50,7 @@ dotnet tests/UUUsbRedirector.Tests/bin/Release/net10.0-windows/UUUsbRedirector.T
 ip link add RadminVPN type bridge && ip addr add 26.10.0.1/8 dev RadminVPN && ip addr add 26.10.0.2/8 dev RadminVPN && ip link set RadminVPN up
 ```
 
-**Installer without Windows** (used for the 0.2.0 trial build; the released file was built on Windows): in a clean clone, put the four packages from `dependencies/manifest.json` into `dependencies/` and verify their hashes; run the `dotnet publish` line of `build.ps1` with `-p:EnableWindowsTargeting=true`; extract the pinned Inno Setup package and run `ISCC.exe /DProjectRoot=Z:\path\to\clone Z:\path\to\clone\installer\UUUsbRedirector.iss` with 32-bit Wine.
+**Installer without Windows** (used for the 0.2.0 trial build; the released file was built on Windows): in a clean clone, put the four packages from `dependencies/manifest.json` into `dependencies/` and verify their hashes; run the `dotnet publish` line of `build.ps1` with `-p:EnableWindowsTargeting=true`; extract the pinned Inno Setup package and run `ISCC.exe /DProjectRoot=Z:\path\to\clone Z:\path\to\clone\installer\UUUsbRedirector.iss` with 32-bit Wine. The package lands in `build/engine/`; then run `dotnet build src/UUUsbRedirector.Setup -c Release -p:EnginePath=<that file>`. The setup window itself runs under 64-bit Wine with Wine Mono 9.0.
 
 **UI check without Windows:** publish for win-x64 and run under Wine 9 with `env -i`, with fonts named "Segoe UI" and "Arial" registered in the prefix. Wine has no usable CNG, so identity creation fails; work on a scratch copy with `Storage.LoadIdentity` stubbed. **Always start the app after XAML edits:** a clean build does not prove that XAML loads (this caught two crashes on 2026-12-24).
 
@@ -110,6 +112,19 @@ Bugs fixed at the same time:
 | Old and new builds had the same version | 0.2.0, taken from the project file by the app. Also set in the `.iss`, `build.ps1` and `app.manifest` when raising it |
 | Invisible duplicate status row in the main window | Removed |
 
+## 4c. Setup window and version 0.2.2 (2026-12-24)
+
+Requested by the owner: the hide-to-tray button looked like a driver installer, and the installer should look like the app.
+
+- **Tray button:** the arrow into a tray (a download symbol) is now a window with a small window in its corner. Behaviour is unchanged.
+- **Installer:** `USB-Relay-x.y.z-x64-Setup.exe` is now a small WPF window on .NET Framework 4.8, which is part of Windows 11. It embeds the Inno Setup package, runs it with `/VERYSILENT` and shows its progress. Files, drivers, upgrade and uninstall are still done by Inno Setup and the same scripts, with the same AppId.
+- The window runs without administrator rights; the package asks for them. This keeps "copy usb_driver to Documents" working for the signed-in user.
+- The package reports phase, progress and failure through a registered window message (`/NOTIFY=<hwnd>`). The numbers are defined in both the `.iss` and `SetupWindow.xaml.cs`; change them together. `/ANDROID=1` selects the Android tools.
+- `/SILENT` and `/VERYSILENT` go straight to the package without the window.
+- **Fixed:** a failed driver or Android step ended a silent install with exit code 0 and a dialog. It now returns 20 + phase (23 drivers, 24 Android, 25 Documents) without a dialog. "Restart needed" reaches the window as exit code 3010.
+- The uninstaller still has the standard Inno Setup look.
+- Raise the version in: both project files, both `app.manifest` files, `.iss`, `build.ps1`, `INSTALL-NOTES.txt`, `TESTING.md`, README.
+
 ## 5. Evidence
 
 | Check | Result |
@@ -120,6 +135,8 @@ Bugs fixed at the same time:
 | UI under Wine, stubbed identity and sample data | Share, Receive, Accepting, Settings and the close dialog render |
 | Under Wine: second launch restores from tray; helper exits without a window; startup failure exits 1 | Observed |
 | Setup assistant under Wine, simulated states | Nothing installed, damaged, partly installed and ready render correctly; license dialog opens; clicking Radmin Install gives the expected status. The real check code runs without errors. A real browser and real installs were not tested |
+| Setup window under Wine, real package, PowerShell replaced by a stub | Install with and without Android tools, update, driver failure (exit 23), folder failure, retry, and restart needed (3010) all show the right screen; temporary files removed |
+| App with the shared theme under Wine | Share, Receive and Settings render as before, with the new tray button |
 | Close without VPN | Before: stuck after 20 s. After: closes |
 | PowerShell scripts | Syntax parsed only |
 | Released 0.2.1 installer | Built on Windows from `c8876d1`, SHA-256 `1073121E…EFD3D7`, uploaded file verified. Upgraded one Windows 11 PC from 0.2.0: exit 0, driver services running, app window opens. Clean first installation, VPN and USB not tested |
@@ -144,6 +161,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2026-12-24** — Version 0.2.2: new tray button, setup window in the app's design, honest exit codes for unattended installs (section 4c). Styles moved from `App.xaml` and `MainWindow.xaml` to `Theme.xaml` without changes. README screenshots renewed.
 - **2026-12-24** — README rewritten: direct 0.2.1 download, screenshots, install, use and troubleshooting steps. Screenshots come from a scratch build with sample data under Wine. When releasing, update the version, download links and hash in README.
 - **2026-12-24** — 0.2.1 installed on the second PC as an upgrade from 0.1.1: exit 0, driver services running. The app was not opened there, and no USB device was shared yet.
 - **2026-12-24** — PR 3 merged and `v0.2.1` published with the owner's approval, after the upgrade test in section 5. Documentation only.

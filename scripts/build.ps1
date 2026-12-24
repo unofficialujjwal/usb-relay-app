@@ -15,6 +15,7 @@ $env:DOTNET_ADD_GLOBAL_TOOLS_TO_PATH = 'false'
 $env:TEMP = Join-Path $root 'temp'
 $env:TMP = $env:TEMP
 $project = Join-Path $root 'src\UUUsbRedirector.App\UUUsbRedirector.App.csproj'
+$setupProject = Join-Path $root 'src\UUUsbRedirector.Setup\UUUsbRedirector.Setup.csproj'
 $compiler = Join-Path $root 'tools\InnoSetup\tools\ISCC.exe'
 Start-Transcript -LiteralPath (Join-Path $logRoot ('build-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')) -Force | Out-Null
 try {
@@ -37,7 +38,11 @@ try {
         throw "Installer compilation failed with exit code $LASTEXITCODE"
     }
     Get-Content -LiteralPath $compilerLog -Tail 6 | Write-Output
-    $installer = Join-Path $root 'installer\USB-Relay-0.2.1-x64-Setup.exe'
+    # The setup window carries the package compiled above.
+    & dotnet build $setupProject --configuration Release --output (Join-Path $buildRoot 'setup') ('-p:EnginePath=' + (Join-Path $buildRoot 'engine\USB-Relay-Package.exe'))
+    if ($LASTEXITCODE -ne 0) { throw "Setup window build failed with exit code $LASTEXITCODE" }
+    $installer = Join-Path $root 'installer\USB-Relay-0.2.2-x64-Setup.exe'
+    Copy-Item -LiteralPath (Join-Path $buildRoot 'setup\USB-Relay-0.2.2-x64-Setup.exe') -Destination $installer -Force
     $digest = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
     Set-Content -LiteralPath ($installer + '.sha256') -Value ($digest + '  ' + (Split-Path -Leaf $installer)) -Encoding ASCII
     Write-Output "Installer ready: $installer"
