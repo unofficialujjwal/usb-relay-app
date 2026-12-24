@@ -122,6 +122,7 @@ Bugs fixed at the same time:
 | Setup assistant under Wine, simulated states | Nothing installed, damaged, partly installed and ready render correctly; license dialog opens; clicking Radmin Install gives the expected status. The real check code runs without errors. A real browser and real installs were not tested |
 | Close without VPN | Before: stuck after 20 s. After: closes |
 | PowerShell scripts | Syntax parsed only |
+| Released 0.2.1 installer | Built on Windows from `c8876d1`, SHA-256 `1073121E…EFD3D7`, uploaded file verified. Upgraded one Windows 11 PC from 0.2.0: exit 0, driver services running, app window opens. Clean first installation, VPN and USB not tested |
 | Released 0.2.0 installer | Built on Windows with `build.ps1 -SkipTests` from `6a501a9`; pinned packages verified; uploaded file downloaded again and SHA-256 `565A8E92…43A308` matched. Upgrade on a real PC: files updated, driver step failed (change log) |
 | 0.2.0 trial installer under Wine (PowerShell stubbed, so no drivers) | Installs and uninstalls with exit 0; every application file matches the build; nothing left behind |
 
@@ -143,6 +144,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2026-12-24** — PR 3 merged and `v0.2.1` published with the owner's approval, after the upgrade test in section 5. Documentation only.
 - **2026-12-24** — Version 0.2.1: driver setup fix below. `build.ps1` no longer lets the .NET SDK add a localhost certificate and a user PATH entry to the build PC. Release rule: test the installer as an upgrade on a real PC before publishing.
 - **2026-12-24** — First real upgrade (0.1.1 → 0.2.0, one Windows 11 PC). Application files were updated, but setup reported "USB/IP driver setup failed (exit code 1)". Log: `New-Item: Requested registry access is not allowed`. Cause: `Install-Drivers.ps1` used `New-Item -Force` on the existing `HKLM\SOFTWARE\UU USB Redirector` key, which deletes and recreates it; why Windows refused the delete is not known. Fix: keep the key and write only values that differ. Verified on the same PC: the fixed script, run as administrator, finished with exit 0. Drivers, registry values and firewall rules on that PC were intact. **Release `v0.2.0` still has this bug.** The PC had 0.1.1 installed, whose source is not in this repository.
 - **2026-12-24** — Release `v0.2.0` published from the owner's PC, because the cloud session may not create releases. Documentation only.
