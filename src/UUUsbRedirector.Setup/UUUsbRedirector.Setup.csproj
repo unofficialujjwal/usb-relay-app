@@ -11,7 +11,7 @@
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\UUUsbRedirector.App\Resources\app.ico</ApplicationIcon>
-    <Version>0.2.3</Version>
+    <Version>0.2.4</Version>
     <AssemblyName>USB-Relay-$(Version)-x64-Setup</AssemblyName>
     <RootNamespace>UUUsbRedirector.Setup</RootNamespace>
     <AssemblyTitle>USB Relay Setup</AssemblyTitle>
@@ -23,6 +23,14 @@
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
     <DebugType>None</DebugType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <!-- The same window without the package, installed as Uninstall.exe. -->
+  <PropertyGroup Condition="'$(Uninstaller)' == 'true'">
+    <AssemblyName>Uninstall</AssemblyName>
+    <AssemblyTitle>Uninstall USB Relay</AssemblyTitle>
+    <Description>Uninstall USB Relay</Description>
+    <DefineConstants>$(DefineConstants);UNINSTALLER</DefineConstants>
+    <IntermediateOutputPath>obj\uninstall\</IntermediateOutputPath>
   </PropertyGroup>
   <ItemGroup>
     <Page Include="..\UUUsbRedirector.App\Theme.xaml" Link="Theme.xaml" />

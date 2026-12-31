@@ -30,6 +30,9 @@ try {
         & dotnet publish $project --configuration Release --runtime win-x64 --self-contained true --no-restore --output (Join-Path $buildRoot 'publish') -p:DebugType=None -p:DebugSymbols=false
         if ($LASTEXITCODE -ne 0) { throw "Publish failed with exit code $LASTEXITCODE" }
     }
+    # The package installs this window as its uninstaller.
+    & dotnet build $setupProject --configuration Release --output (Join-Path $buildRoot 'uninstall') -p:Uninstaller=true
+    if ($LASTEXITCODE -ne 0) { throw "Uninstall window build failed with exit code $LASTEXITCODE" }
     if (-not (Test-Path -LiteralPath $compiler)) { throw 'Inno Setup 6.4.3 portable compiler is missing from tools\InnoSetup\tools.' }
     $compilerLog = Join-Path $logRoot 'installer-compiler.log'
     & $compiler ('/DProjectRoot=' + $root) (Join-Path $root 'installer\UUUsbRedirector.iss') *> $compilerLog
@@ -41,8 +44,8 @@ try {
     # The setup window carries the package compiled above.
     & dotnet build $setupProject --configuration Release --output (Join-Path $buildRoot 'setup') ('-p:EnginePath=' + (Join-Path $buildRoot 'engine\USB-Relay-Package.exe'))
     if ($LASTEXITCODE -ne 0) { throw "Setup window build failed with exit code $LASTEXITCODE" }
-    $installer = Join-Path $root 'installer\USB-Relay-0.2.3-x64-Setup.exe'
-    Copy-Item -LiteralPath (Join-Path $buildRoot 'setup\USB-Relay-0.2.3-x64-Setup.exe') -Destination $installer -Force
+    $installer = Join-Path $root 'installer\USB-Relay-0.2.4-x64-Setup.exe'
+    Copy-Item -LiteralPath (Join-Path $buildRoot 'setup\USB-Relay-0.2.4-x64-Setup.exe') -Destination $installer -Force
     $digest = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash
     Set-Content -LiteralPath ($installer + '.sha256') -Value ($digest + '  ' + (Split-Path -Leaf $installer)) -Encoding ASCII
     Write-Output "Installer ready: $installer"
