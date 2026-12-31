@@ -163,7 +163,8 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | 0.2.3 `/SILENT` under Wine, real package, PowerShell stubbed | Success with Android and `/LOG` (0), driver failure (23), `/RESTARTEXITCODE=77` with `/NORESTART` (77), custom `/DIR` with a space, and restart question all work in the new window; `/VERYSILENT` shows no window; temporary files removed; installing by click still works |
 | Released 0.2.3 on LOQ (Windows 11), built from `12dbd53`, SHA-256 `FF55FE6B…1D7480` | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`: the setup window showed every phase, the old window never appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, temporary files removed, app opens and responds. No USB device was shared |
 | Released 0.2.3 on STRIX (Windows 11), downloaded from the release | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`, app open: only the new setup window appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, firewall rules present. The app opens and responds. No USB device was shared |
-| 0.2.4 trial build on a Windows 10 22H2 PC (19045), built there with `build.ps1 -SkipTests` | Opens and renders. With Windows Firewall off, Install names the firewall and copies nothing. Installing the app and the drivers on Windows 10 is still to be tested |
+| 0.2.4 on a Windows 10 22H2 PC (19045), built there with `build.ps1 -SkipTests` from public commit `db7f544`, SHA-256 `465AAFA4…90C2D7` | First installation, by click, Android tools on: with Windows Firewall off, Install names the firewall and copies nothing. With it on, the whole installation takes 45 s and asks for a restart. Before that restart four driver services run, one virtual controller works, three firewall rules exist, platform-tools 37.0.3 and `Documents\usb_driver` are there. App opens and responds. Setup ran from an elevated process, so the administrator prompt was not part of this test |
+| First USB session between two real PCs, 0.2.4 on that Windows 10 PC as host, before its restart | From the host log only: a phone in bootloader mode was shared, the other PC accepted after 6 s and imported it; the relay ran 21 s, ended without an error and the port went back to the host. Not known: who ended it, the version and Windows of the receiver, and whether `fastboot devices` listed the phone there |
 | 0.2.4 setup under Wine | As Windows 10: installs. As Windows 8.1: shows the real reason instead of a missing permission. Driver step ending with 10: names the firewall |
 | 0.2.4 uninstall under Wine, PowerShell stubbed | Upgrade from 0.2.3, then uninstall through the window and through the quiet command: program files, `platform-tools`, shortcuts and the uninstall entry are gone, `data` stays, no temporary copy remains. Wine does not show whether Restart Manager closes the running app, or the administrator prompt. Not run on Windows yet |
 | Close without VPN | Before: stuck after 20 s. After: closes |
@@ -178,7 +179,7 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 
 ## 6. Not verified / still open
 
-- **No USB device has been shared between two real PCs with this code.** Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
+- **Use of a shared device on the receiver is not confirmed.** One short session between two real PCs is known only from the host log (section 5). Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
 - The 0.2.0 installer fails its driver step when it upgrades an older version (see the change log). Release `v0.1.0-20261209` remains available and does not contain these fixes.
 - Install, Repair and Open buttons have never run on real Windows. Radmin VPN detection uses the uninstall entry and `RvRvpnGui.exe`; confirm both on a real PC.
 - The app installer is not code-signed.
@@ -197,7 +198,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
-- **2026-12-31** — First check of 0.2.4 on Windows 10 (section 5). Documentation only.
+- **2026-12-31** — 0.2.4 installed on Windows 10, and first USB session between two real PCs seen in its log (section 5). Documentation only.
 - **2026-12-31** — Version 0.2.4 also installs on Windows 10 and names the real reason when setup stops early or Windows Firewall is off (section 4c). 37/37 tests passed in the cloud session.
 - **2026-12-25** — Moved to a public repository with a cleaned history (section 1). README links point to it, and the notes about a private repository are gone. Documentation only.
 - **2026-12-24** — Version 0.2.4: uninstall window in the app's design; uninstalling closes a running USB Relay (section 4c). The app itself is unchanged.
