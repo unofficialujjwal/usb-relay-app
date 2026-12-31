@@ -17,7 +17,7 @@
     <a href="TESTING.md">Hardware tests</a>
   </p>
 
-  <p><sub>Windows 11 x64 · 82 MB · Engineering preview</sub></p>
+  <p><sub>Windows 10 (2004 or later) and 11, x64 · 82 MB · Engineering preview</sub></p>
 
   <img src="docs/images/share.png" alt="Share USB screen with three USB devices" width="760">
 </div>
@@ -48,7 +48,7 @@ USB Relay shares one USB device that you choose from one Windows PC to another. 
 
 ## Install
 
-You need two Windows 11 x64 PCs, each with [Radmin VPN](https://www.radmin-vpn.com/) and joined to the same trusted network. Install the same USB Relay version on both.
+You need two x64 PCs with Windows 11, or Windows 10 version 2004 or later. Windows Firewall must be on. Each PC needs [Radmin VPN](https://www.radmin-vpn.com/) and must be joined to the same trusted network. Install the same USB Relay version on both.
 
 1. **[Download USB Relay 0.2.4](https://github.com/unofficialujjwal/usb-relay-app/releases/download/v0.2.4/USB-Relay-0.2.4-x64-Setup.exe)** and run it. Approve the administrator prompt.
 2. The installer is not code-signed, so SmartScreen may warn you. Check the [SHA-256](#verify-the-download) first, then choose **More info → Run anyway**.

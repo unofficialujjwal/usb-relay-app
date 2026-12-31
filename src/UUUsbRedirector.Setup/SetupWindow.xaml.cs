@@ -31,6 +31,8 @@ public partial class SetupWindow : Window
     private enum Page { Ready, Remove, Notes, Working, Done, RestartNeeded, Failed }
 
     private readonly int _engineMessage = RegisterWindowMessage("UUUsbRedirector.Setup.Progress");
+    private const int FirewallOff = 10; // Exit code of Install-Drivers.ps1.
+    private string _log = "";
     private readonly string? _installed;
     private readonly string _version;
     private readonly string[]? _unattended; // Command line of a /SILENT run.
@@ -243,6 +245,20 @@ public partial class SetupWindow : Window
         // Everything else the script asked for, such as /DIR, /TASKS, /ANDROID and /LOG, applies unchanged.
         else arguments.AddRange(_unattended.Where(a => !new[] { "/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART" }.Contains(a, StringComparer.OrdinalIgnoreCase)
             && !a.StartsWith("/RESTARTEXITCODE=", StringComparison.OrdinalIgnoreCase) && !a.StartsWith("/NOTIFY=", StringComparison.OrdinalIgnoreCase)));
+        if (_unattended is null && _page == Page.Ready && Diagnosis.IsFirewallOff())
+        {
+            ShowReadyError("Windows Firewall is off. USB Relay needs it on for every network, so that nobody else can reach your USB devices. Turn it on in Windows Security, then select " + PrimaryAction.Content + " again.");
+            Open("windowsdefender://network");
+            return;
+        }
+        var log = _unattended is null ? null : Argument("LOG");
+        if (string.IsNullOrEmpty(log))
+        {
+            arguments.RemoveAll(a => a.Equals("/LOG", StringComparison.OrdinalIgnoreCase));
+            log = Path.Combine(Path.GetTempPath(), $"USB Relay Setup {DateTime.Now:yyyy-MM-dd HHmmss}.log");
+            arguments.Add("/LOG=" + log);
+        }
+        _log = Path.GetFullPath(log);
         _phase = _failedPhase = _failedCode = 0;
         ResetProgress(android);
         Show(Page.Working);
@@ -255,17 +271,18 @@ public partial class SetupWindow : Window
         }
         ExitCode = code;
         if (code is 0 or RestartNeeded) ShowSuccess(code == RestartNeeded);
-        else if (_phase == 0 && _failedPhase == 0 && code is (1 or 2 or 5))
+        else if (_phase == 0 && _failedPhase == 0 && code is (1 or 2 or 5) && !Diagnosis.WasElevated(_log))
         {
-            // The package never started: the administrator prompt was declined.
+            // The administrator prompt was declined.
             ExitCode = 2;
             if (_unattended is not null) { ShowFailure("Permission was not given, so nothing was installed."); ExitCode = 2; return; }
             Show(Page.Ready);
-            ReadyError.Text = "Permission was not given, so nothing was installed.";
-            ReadyError.Visibility = Visibility.Visible;
+            ShowReadyError("Permission was not given, so nothing was installed.");
         }
         else ShowFailure(Explain(code));
     }
+
+    private void ShowReadyError(string text) { ReadyError.Text = text; ReadyError.Visibility = Visibility.Visible; }
 
     private string Explain(int code)
     {
@@ -274,10 +291,12 @@ public partial class SetupWindow : Window
         return _failedPhase switch
         {
             PhaseSecure => $"The install folder could not be protected{detail}. Choose a folder on an NTFS drive.",
+            PhaseDrivers when _failedCode == FirewallOff => "The app was copied, but not the USB drivers, because Windows Firewall is off. Turn it on for every network in Windows Security, then try again.",
             PhaseDrivers => $"The app was copied, but the USB drivers could not be installed{detail}. Details are in {logs}.",
             PhaseAndroid => $"USB Relay and its drivers are installed, but the Android tools are not{detail}. Check the Internet connection, or add them later in the app's settings.",
+            _ when _phase == 0 && Diagnosis.SuppressedMessage(_log) is { } message => message + " Nothing was installed.",
             _ => code is 7 or 8 ? "USB Relay could not be closed or Windows must restart first. Quit USB Relay, or restart Windows, and try again."
-                : $"Setup stopped before it finished (code {code}). Try again; if it repeats, restart Windows first."
+                : $"Setup stopped before it finished (code {code}). Try again; if it repeats, restart Windows first. Details are in {_log}."
         };
     }
 

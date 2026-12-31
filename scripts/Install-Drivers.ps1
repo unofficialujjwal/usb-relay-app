@@ -8,6 +8,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $restartRequired = $false
+$failureCode = 1
 $logDirectory = Join-Path $ProjectDirectory 'logs'
 New-Item -ItemType Directory -Path $logDirectory -Force | Out-Null
 $transcript = Join-Path $logDirectory ('prerequisites-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
@@ -16,7 +17,11 @@ try {
     $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()
     if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) { throw 'Driver installation requires an elevated administrator.' }
     if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') { throw 'This installer supports x64 Windows only.' }
-    if (@(Get-NetFirewallProfile | Where-Object { -not $_.Enabled }).Count -ne 0) { throw 'Windows Defender Firewall must be enabled on every profile before USB sharing can be installed securely.' }
+    if (@(Get-NetFirewallProfile | Where-Object { -not $_.Enabled }).Count -ne 0) {
+        # Its own exit code, so that setup and the app can name the reason. USB/IP itself has no password.
+        $failureCode = 10
+        throw 'Windows Defender Firewall must be enabled on every profile before USB sharing can be installed securely.'
+    }
     $dependencies = $DependencyDirectory
     $hostMsi = Join-Path $dependencies 'usbipd-win_5.3.0_x64.msi'
     $clientSetup = Join-Path $dependencies 'USBip-0.9.8.1-x64.exe'
@@ -185,7 +190,7 @@ try {
 } catch {
     Write-Error $_ -ErrorAction Continue
     Stop-Transcript | Out-Null
-    exit 1
+    exit $failureCode
 }
 Stop-Transcript | Out-Null
 if ($restartRequired) { exit 3010 }

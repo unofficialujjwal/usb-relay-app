@@ -17,7 +17,8 @@ AllowNoIcons=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64os
 ArchitecturesInstallIn64BitMode=x64os
-MinVersion=10.0.22000
+; Windows 10 version 2004. USBip needs 1903, and removing a leftover controller needs pnputil from 2004.
+MinVersion=10.0.19041
 OutputDir={#ProjectRoot}\build\engine
 OutputBaseFilename=USB-Relay-Package
 Compression=lzma2

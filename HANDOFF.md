@@ -6,7 +6,7 @@ Last updated: 2026-12-24 · Branch: `main` · Product version: 0.2.4 (not releas
 
 ## 1. What it is
 
-A Windows 11 x64 desktop app that lends one explicitly authorized USB device from a host PC to a receiver PC over Radmin VPN, mainly for remote ADB/Fastboot work. The receiver sees a real device in Device Manager.
+A desktop app for Windows 11 and Windows 10 (version 2004 or later), x64, that lends one explicitly authorized USB device from a host PC to a receiver PC over Radmin VPN, mainly for remote ADB/Fastboot work. The receiver sees a real device in Device Manager.
 
 ```
 phone → usbipd-win 5.3.0 (TCP 3240, loopback) → SecureHost ══ TLS + pinned cert, TCP 39421 ══ DeviceTunnel → usbip-win2 0.9.8.1 → Windows driver → adb/fastboot
@@ -125,6 +125,10 @@ Requested by the owner: the hide-to-tray button looked like a driver installer, 
 - **0.2.3:** `/SILENT` shows the setup window, installs without a click, and closes 3 s after success or 8 s after a failure. It passes the caller's other switches to the package. If a restart is needed it asks, unless `/NORESTART` is given. Exit codes for scripts stay as they were: 0, 20 + phase, and the `/RESTARTEXITCODE` value (default 0) when a restart is needed. `/VERYSILENT` goes straight to the package and shows nothing; so does `/SILENT` without a desktop session.
   Root cause: before 0.2.3 `/SILENT` skipped the window, and Inno Setup then showed its own plain progress window. The owner saw it on STRIX.
 - **Fixed:** a failed driver or Android step ended a silent install with exit code 0 and a dialog. It now returns 20 + phase (23 drivers, 24 Android) without a dialog. "Restart needed" reaches the window as exit code 3010.
+- **Windows 10 (0.2.4):** on a Windows 10 22H2 PC setup said "Permission was not given" although permission was given. Its log says "This program does not support the version of Windows your computer is running".
+  Root causes: the `.iss` allowed only Windows 11 (`MinVersion=10.0.22000`), and the setup window took every early stop (exit 1, 2 or 5 before the first phase) for a declined prompt. usbipd-win needs Windows 10 1809 and USBip 1903, so the limit was ours. It is now 10.0.19041, because `pnputil /remove-device` needs that.
+  The setup window now always asks the package for a log (`%TEMP%\USB Relay Setup <time>.log`). The log exists only after the prompt was accepted, and it holds the message that `/SUPPRESSMSGBOXES` hides; the window shows that message (`Diagnosis.cs`).
+- **Windows Firewall off (0.2.4):** the driver step refuses to run then, on purpose, but reported only "code 1". `Install-Drivers.ps1` now ends with 10, which setup and the app explain. The setup window also checks before it copies anything and opens Windows Security. Setup never turns the firewall on by itself.
 - **Uninstaller (0.2.4):** Windows Settings and the Start menu open `{app}\Uninstall.exe`, the same window in the app's design. It is the setup project built with `-p:Uninstaller=true`, without the package. It starts a copy of itself from the temporary folder, because a running program cannot be deleted, and removes the copy afterwards. The work is still done by Inno Setup's `unins000.exe /VERYSILENT`, with the same `/NOTIFY` messages (phases 11 to 13). What is removed and kept has not changed.
 - After installing, the `.iss` rewrites two values of the uninstall key: `UninstallString` names the window, `QuietUninstallString` names `unins000.exe /VERYSILENT`. The window finds `unins000.exe` through the second one.
 - **Fixed (0.2.4):** uninstalling did not close a running USB Relay, so its files could stay behind. A silent uninstall now closes it through Restart Manager, as setup does. If that fails, it stops before it removes anything. Started by hand, `unins000.exe` still shows the Inno Setup look.
@@ -159,6 +163,7 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | 0.2.3 `/SILENT` under Wine, real package, PowerShell stubbed | Success with Android and `/LOG` (0), driver failure (23), `/RESTARTEXITCODE=77` with `/NORESTART` (77), custom `/DIR` with a space, and restart question all work in the new window; `/VERYSILENT` shows no window; temporary files removed; installing by click still works |
 | Released 0.2.3 on LOQ (Windows 11), built from `12dbd53`, SHA-256 `FF55FE6B…1D7480` | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`: the setup window showed every phase, the old window never appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, temporary files removed, app opens and responds. No USB device was shared |
 | Released 0.2.3 on STRIX (Windows 11), downloaded from the release | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`, app open: only the new setup window appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, firewall rules present. The app opens and responds. No USB device was shared |
+| 0.2.4 setup under Wine | As Windows 10: installs. As Windows 8.1: shows the real reason instead of a missing permission. Driver step ending with 10: names the firewall |
 | 0.2.4 uninstall under Wine, PowerShell stubbed | Upgrade from 0.2.3, then uninstall through the window and through the quiet command: program files, `platform-tools`, shortcuts and the uninstall entry are gone, `data` stays, no temporary copy remains. Wine does not show whether Restart Manager closes the running app, or the administrator prompt. Not run on Windows yet |
 | Close without VPN | Before: stuck after 20 s. After: closes |
 | PowerShell scripts | Syntax parsed. Driver, Android and Documents scripts also ran on LOQ, see the next rows |
@@ -191,6 +196,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2026-12-31** — Version 0.2.4 also installs on Windows 10 and names the real reason when setup stops early or Windows Firewall is off (section 4c). 37/37 tests passed in the cloud session.
 - **2026-12-25** — Moved to a public repository with a cleaned history (section 1). README links point to it, and the notes about a private repository are gone. Documentation only.
 - **2026-12-24** — Version 0.2.4: uninstall window in the app's design; uninstalling closes a running USB Relay (section 4c). The app itself is unchanged.
 - **2026-12-24** — 0.2.3 installed on STRIX as an upgrade from 0.2.2 (section 5). Documentation only.

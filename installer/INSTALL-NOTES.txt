@@ -2,7 +2,7 @@ UU USB Redirector 0.2.4 - engineering preview
 
 This build uses genuine USB/IP kernel drivers. Real Android passthrough between two Windows PCs has not yet been verified for this application. This is not a production-approved release.
 
-Install this application on both x64 Windows 11 PCs. Radmin VPN must already be installed, and both PCs must be in the same Radmin network. Radmin VPN is free but proprietary and is not redistributed by this installer.
+Install this application on both x64 PCs, with Windows 11 or Windows 10 version 2004 or later. Windows Firewall must be on for every network. Radmin VPN must already be installed, and both PCs must be in the same Radmin network. Radmin VPN is free but proprietary and is not redistributed by this installer.
 
 The installer includes the .NET runtime and original signed USB/IP installers; USB/IP components are installed from the offline bundle. Android platform-tools and Google USB Driver are downloaded directly from Google after license acceptance; Internet access is required. An administrator must approve Windows elevation to install the kernel drivers and firewall rules. It never disables Secure Boot, Memory Integrity, driver signature enforcement, or Windows security. Restart Windows after installation if driver activation requires it.
 

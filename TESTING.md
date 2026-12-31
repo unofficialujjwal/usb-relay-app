@@ -3,7 +3,7 @@
 Status: engineering preview; real two-PC USB/IP validation pending.
 
 ## Prerequisites
-- Two x64 Windows 11 PCs on the same Radmin VPN network; install the same build on both and approve elevation locally.
+- Two x64 PCs with Windows 11, or Windows 10 version 2004 or later, on the same Radmin VPN network; install the same build on both and approve elevation locally.
 - Use a non-critical Android phone and known-good USB data cable. Install appropriate signed Android drivers on the receiving PC.
 - Confirm both USB/IP engines and the Radmin interface are detected by the application. Keep Windows security enabled.
 

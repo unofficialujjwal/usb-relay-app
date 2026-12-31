@@ -214,6 +214,8 @@ public partial class MainWindow
             await process.WaitForExitAsync();
             AppendLog($"{label} finished (exit {process.ExitCode}).");
             if (process.ExitCode == 3010) _restartNeeded = true;
+            else if (usb && process.ExitCode == 10) // From Install-Drivers.ps1.
+                throw new IOException("Windows Firewall is off. Turn it on for every network in Windows Security, then try again.");
             else if (process.ExitCode != 0)
                 throw new IOException($"{label} failed (exit {process.ExitCode}). " + (usb ? "" : "Check your internet connection. ")
                     + "Details are in the newest setup log in " + Path.Combine(usb ? projectDirectory : Path.GetDirectoryName(appDirectory)!, "logs") + ".");
