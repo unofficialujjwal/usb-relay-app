@@ -2,7 +2,7 @@
 
 **Rule:** read this file before touching the project, and answer questions about project state from it (and the code), never from memory. Every change must update it: section 4 (what changed and why), section 5 (evidence), section 6 (what is still open), section 8 (log).
 
-Last updated: 2026-12-31 · Branch: `main` · Product version: 0.2.4 (draft releases uploaded, not published yet)
+Last updated: 2027-01-01 · Branch: `main` · Product version: 0.2.4 (released)
 
 ## 1. What it is
 
@@ -163,7 +163,7 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | 0.2.3 `/SILENT` under Wine, real package, PowerShell stubbed | Success with Android and `/LOG` (0), driver failure (23), `/RESTARTEXITCODE=77` with `/NORESTART` (77), custom `/DIR` with a space, and restart question all work in the new window; `/VERYSILENT` shows no window; temporary files removed; installing by click still works |
 | Released 0.2.3 on LOQ (Windows 11), built from `12dbd53`, SHA-256 `FF55FE6B…1D7480` | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`: the setup window showed every phase, the old window never appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, temporary files removed, app opens and responds. No USB device was shared |
 | Released 0.2.3 on STRIX (Windows 11), downloaded from the release | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`, app open: only the new setup window appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, firewall rules present. The app opens and responds. No USB device was shared |
-| 0.2.4 release build on LOQ (Windows 11), built there from `14b1682`, SHA-256 `9EA332E4…837998` | Upgrade from 0.2.3 by click with Android tools on, administrator prompt accepted by the owner: every phase shown, "USB Relay is ready", exit 0, 65 s. Four driver services running, one working virtual controller, three firewall rules, platform-tools 37.0.3, temporary files removed. The app opens and responds |
+| Released 0.2.4 on LOQ (Windows 11), built there from `14b1682`, SHA-256 `9EA332E4…837998` | Upgrade from 0.2.3 by click with Android tools on, administrator prompt accepted by the owner: every phase shown, "USB Relay is ready", exit 0, 65 s. Four driver services running, one working virtual controller, three firewall rules, platform-tools 37.0.3, temporary files removed. The app opens and responds |
 | 0.2.4 on a Windows 10 22H2 PC (19045), built there with `build.ps1 -SkipTests` from public commit `db7f544`, SHA-256 `465AAFA4…90C2D7` | First installation, by click, Android tools on: with Windows Firewall off, Install names the firewall and copies nothing. With it on, the whole installation takes 45 s and asks for a restart. Before that restart four driver services run, one virtual controller works, three firewall rules exist, platform-tools 37.0.3 and `Documents\usb_driver` are there. App opens and responds. Setup ran from an elevated process, so the administrator prompt was not part of this test |
 | First USB session between two real PCs, before the release: 0.2.4 on that Windows 10 PC as host (not restarted yet), 0.2.3 on LOQ as receiver | From the logs of both PCs: a phone in bootloader mode was shared, accepted after 6 s and confirmed by the USB/IP driver. Bulk commands and answers on endpoint 1 completed with status 0 in 55 to 120 ms. After 20 s the link ended on the host side, directly after a 10-byte command whose answer did not arrive (status -62). The phone probably restarted, but the logs do not prove it. The receiver could not attach again ("This USB port is not shared") and the port went back to the host. The exact commands and what the owner saw are not recorded |
 | 0.2.4 setup under Wine | As Windows 10: installs. As Windows 8.1: shows the real reason instead of a missing permission. Driver step ending with 10: names the firewall |
@@ -199,7 +199,8 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
-- **2026-12-31** — 0.2.4 tested on LOQ (section 5) and uploaded as a draft release, built from `14b1682`, on both repositories. Both installers were downloaded again and their SHA-256 matched. Open: publish the drafts, then merge, because the README links need the published release. Documentation only.
+- **2027-01-01** — `v0.2.4` published on both repositories and the code merged to both `main` branches with the owner's approval. The public installer was downloaded without a login and its SHA-256 `9EA332E4…837998` matched. Documentation only.
+- **2026-12-31** — 0.2.4 tested on LOQ (section 5) and uploaded as a draft release, built from `14b1682`, on both repositories. Both installers were downloaded again and their SHA-256 matched. Documentation only.
 - **2026-12-31** — 0.2.4 installed on Windows 10, and first USB session between two real PCs seen in its log (section 5). Documentation only.
 - **2026-12-31** — Version 0.2.4 also installs on Windows 10 and names the real reason when setup stops early or Windows Firewall is off (section 4c). 37/37 tests passed in the cloud session.
 - **2026-12-25** — Moved to a public repository with a cleaned history (section 1). README links point to it, and the notes about a private repository are gone. Documentation only.
