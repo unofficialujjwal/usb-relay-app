@@ -2,7 +2,7 @@
 
 **Rule:** read this file before touching the project, and answer questions about project state from it (and the code), never from memory. Every change must update it: section 4 (what changed and why), section 5 (evidence), section 6 (what is still open), section 8 (log).
 
-Last updated: 2027-01-01 · Branch: `main` · Product version: 0.2.4 (released)
+Last updated: 2027-01-01 · Branch: `main` · Product version: 0.2.5 (not released yet; 0.2.4 is the latest release)
 
 ## 1. What it is
 
@@ -46,7 +46,7 @@ dotnet build tests/UUUsbRedirector.Tests -c Release -p:EnableWindowsTargeting=tr
 dotnet tests/UUUsbRedirector.Tests/bin/Release/net10.0-windows/UUUsbRedirector.Tests.dll
 ```
 
-23 tests always run. The 6 real-TLS tests need a Radmin address; the 8 simulations also need **two** 26.x addresses and a free TCP 3240. On a Linux container, provide them with (root):
+24 tests always run. The 6 real-TLS tests need a Radmin address; the 8 simulations also need **two** 26.x addresses and a free TCP 3240. On a Linux container, provide them with (root):
 
 ```bash
 ip link add RadminVPN type bridge && ip addr add 26.10.0.1/8 dev RadminVPN && ip addr add 26.10.0.2/8 dev RadminVPN && ip link set RadminVPN up
@@ -133,6 +133,13 @@ Requested by the owner: the hide-to-tray button looked like a driver installer, 
 - After installing, the `.iss` rewrites two values of the uninstall key: `UninstallString` names the window, `QuietUninstallString` names `unins000.exe /VERYSILENT`. The window finds `unins000.exe` through the second one.
 - **Fixed (0.2.4):** uninstalling did not close a running USB Relay, so its files could stay behind. A silent uninstall now closes it through Restart Manager, as setup does. If that fails, it stops before it removes anything. Started by hand, `unins000.exe` still shows the Inno Setup look.
 
+**Phone lost about 20 s after connecting** (reported by the owner after the first 0.2.4 session, changed in 0.2.5):
+
+- **What the logs show:** seven sessions on LOQ from 2026-12-18 to 12-31, with six host PCs and versions 0.1.0 to 0.2.4. They lasted 17 s to 3 min, so there is no fixed time-out. In five of the six that ended on the host side, the last transfers are the same: 17 bytes out, 13 in, 256 bytes out, a 4-byte answer, a 10-byte command (64 when padded), then the device is gone within a second. The sizes match `download:00000100`, a 256-byte token, `OKAY` and `oem unlock`. Contents are not logged, so the command itself is inferred. usbipd reports -62 when a device stops responding. Conclusion: most likely the phone restarts itself after an unlock; the relay did not end the link.
+- **What was wrong in the app:** after an unlock a phone erases its data and needs several minutes, but the host dropped the authorization after 2 min and the receiver gave up after 150 s. A phone that appears and disappears while it starts could use up the 3 attempts. Nothing told the user that the phone had left USB.
+- **Fix:** an Android phone with the same serial number may return for 10 min (`MayReturn`, `ShareLimit`). After 2 min any other device is refused, as before. The receiver waits 11 min (`RevokeGrace`), an unreachable host still 150 s, and there are 6 attempts. New state "Waiting for device" (badge "Device restarting"), and both logs name the reason once.
+- **Limits:** both PCs need 0.2.5. A phone whose serial number changes or is missing keeps the 2 min. After an erase, USB debugging is off until it is turned on again. If the host stops sharing by itself, the receiver also waits 11 min, because it cannot tell the difference; Disconnect ends it.
+
 **Repeat installations** (requested by the owner: always end up current and clean, without breaking drivers):
 
 | Part | Every setup run |
@@ -163,6 +170,8 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | 0.2.3 `/SILENT` under Wine, real package, PowerShell stubbed | Success with Android and `/LOG` (0), driver failure (23), `/RESTARTEXITCODE=77` with `/NORESTART` (77), custom `/DIR` with a space, and restart question all work in the new window; `/VERYSILENT` shows no window; temporary files removed; installing by click still works |
 | Released 0.2.3 on LOQ (Windows 11), built from `12dbd53`, SHA-256 `FF55FE6B…1D7480` | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`: the setup window showed every phase, the old window never appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, temporary files removed, app opens and responds. No USB device was shared |
 | Released 0.2.3 on STRIX (Windows 11), downloaded from the release | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`, app open: only the new setup window appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, firewall rules present. The app opens and responds. No USB device was shared |
+| 0.2.5 automated tests | 38/38 passed in the cloud session. New: same phone accepted after 9 min and refused after 11, other or unnamed device refused after 2 min; the simulated restart shows a steady "Waiting for device", uses no attempt and reconnects |
+| 0.2.5 build in the cloud session | Installer compiles (81,964,544 bytes). The app opens under Wine; Receive with the new badge and Settings render. Not run on Windows |
 | Released 0.2.4 on LOQ (Windows 11), built there from `14b1682`, SHA-256 `9EA332E4…837998` | Upgrade from 0.2.3 by click with Android tools on, administrator prompt accepted by the owner: every phase shown, "USB Relay is ready", exit 0, 65 s. Four driver services running, one working virtual controller, three firewall rules, platform-tools 37.0.3, temporary files removed. The app opens and responds |
 | 0.2.4 on a Windows 10 22H2 PC (19045), built there with `build.ps1 -SkipTests` from public commit `db7f544`, SHA-256 `465AAFA4…90C2D7` | First installation, by click, Android tools on: with Windows Firewall off, Install names the firewall and copies nothing. With it on, the whole installation takes 45 s and asks for a restart. Before that restart four driver services run, one virtual controller works, three firewall rules exist, platform-tools 37.0.3 and `Documents\usb_driver` are there. App opens and responds. Setup ran from an elevated process, so the administrator prompt was not part of this test |
 | First USB session between two real PCs, before the release: 0.2.4 on that Windows 10 PC as host (not restarted yet), 0.2.3 on LOQ as receiver | From the logs of both PCs: a phone in bootloader mode was shared, accepted after 6 s and confirmed by the USB/IP driver. Bulk commands and answers on endpoint 1 completed with status 0 in 55 to 120 ms. After 20 s the link ended on the host side, directly after a 10-byte command whose answer did not arrive (status -62). The phone probably restarted, but the logs do not prove it. The receiver could not attach again ("This USB port is not shared") and the port went back to the host. The exact commands and what the owner saw are not recorded |
@@ -180,7 +189,7 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 
 ## 6. Not verified / still open
 
-- **Only one short session between two real PCs is known**, from the logs (section 5). Why the link ended and did not come back is open. Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
+- **Sessions between two real PCs are known only from the receiver logs** (section 4c). Reconnecting after a long phone restart (0.2.5) has not been tried with a real phone. Everything in [TESTING.md](TESTING.md) is pending, including ADB/Fastboot over two PCs, driver repair, sleep prevention, tray notifications, elevation behaviour, and speed over Radmin.
 - The 0.2.0 installer fails its driver step when it upgrades an older version (see the change log). Release `v0.1.0-20261209` remains available and does not contain these fixes.
 - Install, Repair and Open buttons have never run on real Windows. Radmin VPN detection uses the uninstall entry and `RvRvpnGui.exe`; confirm both on a real PC.
 - The app installer is not code-signed.
@@ -199,6 +208,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2027-01-01** — Version 0.2.5: waits for a phone that restarts for several minutes, for example after an unlock (section 4c). Two checks of the retry limit follow the new number of attempts.
 - **2027-01-01** — `v0.2.4` published on both repositories and the code merged to both `main` branches with the owner's approval. The public installer was downloaded without a login and its SHA-256 `9EA332E4…837998` matched. Documentation only.
 - **2026-12-31** — 0.2.4 tested on LOQ (section 5) and uploaded as a draft release, built from `14b1682`, on both repositories. Both installers were downloaded again and their SHA-256 matched. Documentation only.
 - **2026-12-31** — 0.2.4 installed on Windows 10, and first USB session between two real PCs seen in its log (section 5). Documentation only.

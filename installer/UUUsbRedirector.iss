@@ -2,7 +2,7 @@
 #ifndef ProjectRoot
   #define ProjectRoot "D:\UU USB Redirector"
 #endif
-#define ProductVersion "0.2.4"
+#define ProductVersion "0.2.5"
 
 [Setup]
 AppId={{FF38AF85-B886-4913-85FA-747E0D59DAC9}

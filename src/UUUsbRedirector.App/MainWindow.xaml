@@ -314,7 +314,7 @@
       <Border Style="{StaticResource Panel}" Margin="0,0,0,12">
        <StackPanel><TextBlock Text="Connection" Style="{StaticResource StepTitle}"/>
         <CheckBox Content="Reconnect after USB mode changes" IsChecked="{Binding AutoReconnect, Mode=TwoWay}" Margin="0,12,0,4"/>
-        <TextBlock Text="Follows an authorized physical USB port during Android mode changes. Unplugged ports expire after two minutes." Style="{StaticResource SmallText}"/>
+        <TextBlock Text="Follows an authorized physical USB port during Android mode changes. Unplugged ports expire after two minutes; a phone that restarts has ten." Style="{StaticResource SmallText}"/>
        </StackPanel>
       </Border>
       <Border Style="{StaticResource Panel}" Margin="0,0,0,12">

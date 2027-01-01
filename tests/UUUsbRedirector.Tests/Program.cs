@@ -138,8 +138,8 @@ await Test("reconnect backoff is bounded and stops unstable imports", () => Sync
     Check(ApplicationController.RetryDelay(1).TotalSeconds == 10, "Second retry must back off.");
     Check(ApplicationController.RetryDelay(2).TotalSeconds == 20, "Third retry must back off.");
     Check(ApplicationController.RetryDelay(100).TotalSeconds == 30, "Backoff must be bounded.");
-    Check(ApplicationController.RetryAllowed(0) && ApplicationController.RetryAllowed(2), "Expected retry was suppressed.");
-    Check(!ApplicationController.RetryAllowed(3), "Unstable imports must not loop indefinitely.");
+    Check(ApplicationController.RetryAllowed(0) && ApplicationController.RetryAllowed(5), "Expected retry was suppressed.");
+    Check(!ApplicationController.RetryAllowed(6), "Unstable imports must not loop indefinitely.");
 }));
 await Test("bus identifiers accept only supported physical ports", () => Sync(() =>
 {
@@ -357,7 +357,17 @@ await Test("invitation lifetime is independent of a skewed sender clock", () => 
 }));
 await Test("receiver keeps a session through a device reboot window", () => Sync(() =>
 {
-    Check(ApplicationController.RevokeGrace > TimeSpan.FromMinutes(2), "Receiver must outlast the host's two-minute unplugged share window.");
+    Check(ApplicationController.RevokeGrace > ApplicationController.ShareLimit(true, "A1"), "Receiver must outlast the time the host keeps a restarting phone.");
+}));
+await Test("a restarting phone keeps its authorization, another device does not", () => Sync(() =>
+{
+    const string fastboot = @"USB\VID_18D1&PID_D00D\A1B2C3", android = @"USB\VID_2717&PID_FF48\a1b2c3", other = @"USB\VID_2717&PID_FF48\FFFFFF", unnamed = @"USB\VID_2717&PID_FF48\6&1A2B&0&3";
+    static bool May(double minutes, string before, string now) => ApplicationController.MayReturn(TimeSpan.FromMinutes(minutes), before, now);
+    Check(May(1, fastboot, android) && May(9, fastboot, android), "The same phone was refused after a long restart.");
+    Check(!May(11, fastboot, android), "An authorization must not last longer than ten minutes.");
+    Check(May(1, fastboot, unnamed), "A quick mode change without a serial number must still work.");
+    Check(!May(3, fastboot, other) && !May(3, fastboot, unnamed) && !May(3, unnamed, unnamed), "Only the same serial number may return after two minutes.");
+    Check(ApplicationController.ShareLimit(false, "A1").TotalMinutes == 2 && ApplicationController.ShareLimit(true, null).TotalMinutes == 2, "Other devices must keep the short limit.");
 }));
 await Test("setup check: missing, damaged, stopped and complete installations are told apart", () => Sync(() =>
 {

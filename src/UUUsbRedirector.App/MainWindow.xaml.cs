@@ -430,6 +430,7 @@ public partial class MainWindow : Window
             case null: return ("Available", "idle", false);
             case "Connecting": return ("Connecting", "info", true);
             case "Waiting for host": return ("Host offline", "warn", true);
+            case "Waiting for device": return ("Device restarting", "warn", true);
             case "Waiting for USB mode": return ("Reconnecting", "warn", true);
             case "Reconnect paused": return ("Paused", "bad", false);
             case "Disconnected": return ("Disconnected", "bad", false);

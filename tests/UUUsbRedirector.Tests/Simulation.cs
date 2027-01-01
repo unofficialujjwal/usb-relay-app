@@ -215,6 +215,15 @@ internal static class SimulationTests
             foreach (var i in pair.Usb.Imports.Values) i.Socket.Dispose();
             await pair.Host.RefreshAsync(); await pair.Receiver.RefreshAsync();
             Check(pair.Receiver.Connections.Single().State != "Attached", "A lost import is still shown as attached.");
+            await Eventually(async () => { await pair.Receiver.RefreshAsync(); return pair.Receiver.Connections.Single().State == "Waiting for device"; }, "A restarting phone was not recognized.", 15);
+            Check(!pair.Log.Any(l => l.Contains("Reconnection attempt")), "A retry was used while the phone was away.");
+            for (var i = 0; i < 4; i++)
+            {
+                await pair.Receiver.RefreshAsync();
+                Check(pair.Receiver.Connections.Single().State == "Waiting for device", "The waiting state flickers.");
+                await Task.Delay(1000);
+            }
+            Check(pair.Log.Count(l => l.Contains("left the host PC")) == 1 && pair.Log.Count(l => l.Contains("left USB")) == 1, "The reason must be logged once on each PC.");
             device.Instance = @"USB\VID_18D1&PID_D00D\SER1-1"; device.Guid = null; device.Present = true;
             await Eventually(async () => { await pair.Host.RefreshAsync(); await pair.Receiver.RefreshAsync(); return pair.Receiver.Connections.SingleOrDefault()?.State == "Attached"; },
                 "The receiver did not reattach.");

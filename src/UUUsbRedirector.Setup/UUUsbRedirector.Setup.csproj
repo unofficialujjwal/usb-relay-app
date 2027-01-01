@@ -11,7 +11,7 @@
     <Nullable>enable</Nullable>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>..\UUUsbRedirector.App\Resources\app.ico</ApplicationIcon>
-    <Version>0.2.4</Version>
+    <Version>0.2.5</Version>
     <AssemblyName>USB-Relay-$(Version)-x64-Setup</AssemblyName>
     <RootNamespace>UUUsbRedirector.Setup</RootNamespace>
     <AssemblyTitle>USB Relay Setup</AssemblyTitle>

@@ -221,6 +221,12 @@ public sealed class ApplicationController : IAsyncDisposable
             SetRemote(null, null); RemoteDevices = [];
         }
     }
+    private void NoteMissing(ReceivedDevice received, DateTime now)
+    {
+        if (received.MissingSince != default) return;
+        received.MissingSince = now;
+        Log($"The device on USB port {received.BusId} left the host PC (restart, mode change or unplugged). Waiting up to {RevokeGrace.TotalMinutes:F0} minutes for it to return.");
+    }
     private async Task ApplyRemoteListAsync(RemoteUsbDevice[] devices)
     {
         foreach (var present in _received.Values.Where(r => devices.Any(d => d.BusId == r.BusId)))
@@ -229,7 +235,7 @@ public sealed class ApplicationController : IAsyncDisposable
         {
             // A reboot or ADB/fastboot mode switch briefly removes the port from the host list.
             // Only treat it as revoked once it stays missing longer than the host keeps the share.
-            if (missing.MissingSince == default) { missing.MissingSince = DateTime.UtcNow; continue; }
+            if (missing.MissingSince == default) { NoteMissing(missing, DateTime.UtcNow); continue; }
             if (DateTime.UtcNow - missing.MissingSince < RevokeGrace) continue;
             if (!await _actions.WaitAsync(0)) continue;
             try
@@ -406,12 +412,19 @@ public sealed class ApplicationController : IAsyncDisposable
         {
             var current = devices.FirstOrDefault(d => d.BusId == pair.Key);
             if (current?.InstanceId == pair.Value.InstanceId)
-            { pair.Value.LastSeen = DateTime.UtcNow; continue; }
-            // Unplugged, or replaced by a device this authorization does not cover.
-            if (current is null || !AutoReconnect || !pair.Value.Android || !IsAndroid(current))
+            { pair.Value.LastSeen = DateTime.UtcNow; pair.Value.AwayLogged = false; continue; }
+            var absent = DateTime.UtcNow - pair.Value.LastSeen;
+            var limit = ShareLimit(AutoReconnect && pair.Value.Android, DeviceSerial(pair.Value.InstanceId));
+            if (!pair.Value.AwayLogged)
             {
-                if (DateTime.UtcNow - pair.Value.LastSeen > TimeSpan.FromMinutes(2))
-                { _shares.TryRemove(pair.Key, out _); Log($"USB port {pair.Key} authorization expired: the shared device has been absent for two minutes."); }
+                pair.Value.AwayLogged = true;
+                Log($"The device on USB port {pair.Key} left USB (restart, mode change or unplugged). Its authorization waits up to {limit.TotalMinutes:F0} minutes.");
+            }
+            // Unplugged, or replaced by a device this authorization does not cover.
+            if (current is null || !AutoReconnect || !pair.Value.Android || !IsAndroid(current) || !MayReturn(absent, pair.Value.InstanceId, current.InstanceId))
+            {
+                if (absent > limit)
+                { _shares.TryRemove(pair.Key, out _); Log($"USB port {pair.Key} authorization expired: the shared device has been absent for {limit.TotalMinutes:F0} minutes."); }
                 continue;
             }
             if (!current.IsShared)
@@ -419,10 +432,16 @@ public sealed class ApplicationController : IAsyncDisposable
                 try { await Engine.MutateHostAsync("bind", "--busid", pair.Key); await RecordBindingAsync(pair.Key, pair.Value); }
                 catch (Exception ex) { Log($"Android mode rebind on {pair.Key} requires attention: {ex.Message}"); continue; }
             }
-            pair.Value.InstanceId = current.InstanceId; pair.Value.LastSeen = DateTime.UtcNow;
+            pair.Value.InstanceId = current.InstanceId; pair.Value.LastSeen = DateTime.UtcNow; pair.Value.AwayLogged = false;
             Log($"USB port {pair.Key} changed Android mode; sharing continued with {current.HardwareId}.");
         }
     }
+    // After an unlock or factory reset a phone erases its data and needs several minutes to start again.
+    // Only a phone with the same serial number may use the longer time: another one must be shared by the user.
+    private static readonly TimeSpan UnpluggedLimit = TimeSpan.FromMinutes(2), RestartLimit = TimeSpan.FromMinutes(10);
+    internal static TimeSpan ShareLimit(bool followsAndroid, string? serial) => followsAndroid && serial is not null ? RestartLimit : UnpluggedLimit;
+    internal static bool MayReturn(TimeSpan absent, string before, string now) => absent <= UnpluggedLimit
+        || absent <= RestartLimit && DeviceSerial(before) is { } serial && string.Equals(serial, DeviceSerial(now), StringComparison.OrdinalIgnoreCase);
     private async Task RecordBindingAsync(string busId, ShareAuthorization authorization)
     {
         var bound = (await Engine.GetLocalDevicesAsync(_stop.Token)).FirstOrDefault(d => d.BusId == busId);
@@ -522,7 +541,8 @@ public sealed class ApplicationController : IAsyncDisposable
         return false;
     }
     internal static TimeSpan RetryDelay(int attempts) => TimeSpan.FromSeconds(Math.Min(30, 5 * (1 << Math.Clamp(attempts, 0, 3))));
-    private const int MaxRetries = 3;
+    // A restarting phone can appear and disappear several times before it stays.
+    private const int MaxRetries = 6;
     internal static bool RetryAllowed(int attempts) => attempts < MaxRetries;
     private async Task RefreshReceivedAsync()
     {
@@ -576,7 +596,7 @@ public sealed class ApplicationController : IAsyncDisposable
                     received.State = "Reconnect paused";
                     continue;
                 }
-                received.State = "Waiting for USB mode";
+                if (received.State is not ("Waiting for device" or "Waiting for host")) received.State = "Waiting for USB mode";
                 if (now - received.LastAttempt < RetryDelay(received.RetryAttempts)) continue;
                 // During reboot/mode switch the host temporarily stops offering the port.
                 // Attaching then always fails, so wait without consuming a retry attempt.
@@ -588,14 +608,15 @@ public sealed class ApplicationController : IAsyncDisposable
                     { received.UnreachableSince = now; Log($"Host {received.Host} is unreachable; waiting for it to return for {received.BusId}."); }
                     received.State = "Waiting for host";
                     received.LastAttempt = now.AddSeconds(-RetryDelay(received.RetryAttempts).TotalSeconds + 3);
-                    if (now - received.UnreachableSince < RevokeGrace) continue;
+                    if (now - received.UnreachableSince < HostGrace) continue;
                     received.UnreachableSince = default; received.RetryAttempts = MaxRetries; // Paused on the next pass.
                     continue;
                 }
                 received.UnreachableSince = default;
                 if (offer == false)
                 {
-                    if (received.MissingSince == default) received.MissingSince = now;
+                    NoteMissing(received, now);
+                    received.State = "Waiting for device";
                     received.LastAttempt = now.AddSeconds(-RetryDelay(received.RetryAttempts).TotalSeconds + 3);
                     if (now - received.MissingSince < RevokeGrace) continue;
                     await ReleaseAsync(received);
@@ -603,9 +624,9 @@ public sealed class ApplicationController : IAsyncDisposable
                     Log($"Host did not offer USB port {received.BusId} again within {RevokeGrace.TotalSeconds:F0} s; receiver detached.");
                     continue;
                 }
-                received.MissingSince = default;
+                received.MissingSince = default; received.State = "Waiting for USB mode";
                 received.RetryAttempts++;
-                Log($"Reconnection attempt {received.RetryAttempts}/3 for {received.BusId}.");
+                Log($"Reconnection attempt {received.RetryAttempts}/{MaxRetries} for {received.BusId}.");
                 await ReleaseAsync(received);
                 try { await AttachAsync(received); }
                 catch (Exception ex)
@@ -618,7 +639,9 @@ public sealed class ApplicationController : IAsyncDisposable
         }
         finally { _actions.Release(); }
     }
-    internal static readonly TimeSpan RevokeGrace = TimeSpan.FromSeconds(150);
+    // Longer than the host keeps a restarting phone authorized.
+    internal static readonly TimeSpan RevokeGrace = TimeSpan.FromMinutes(11);
+    private static readonly TimeSpan HostGrace = TimeSpan.FromSeconds(150);
     /// <summary>True: offered. False: the host answered without this port. Null: the host cannot be reached.</summary>
     private async Task<bool?> HostOffersAsync(ReceivedDevice received)
     {
@@ -769,6 +792,7 @@ public sealed class ApplicationController : IAsyncDisposable
         public string InstanceId = instanceId;
         public bool Android = android;
         public DateTime LastSeen = seen;
+        public bool AwayLogged;
         public ConcurrentDictionary<string, byte> OwnedGuids { get; } = new();
     }
     private sealed class ReceivedDevice(string busId, string description, string host, string code)
