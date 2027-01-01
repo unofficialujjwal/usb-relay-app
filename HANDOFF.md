@@ -2,7 +2,7 @@
 
 **Rule:** read this file before touching the project, and answer questions about project state from it (and the code), never from memory. Every change must update it: section 4 (what changed and why), section 5 (evidence), section 6 (what is still open), section 8 (log).
 
-Last updated: 2027-01-01 · Branch: `main` · Product version: 0.2.5 (not released yet; 0.2.4 is the latest release)
+Last updated: 2027-01-01 · Branch: `main` · Product version: 0.2.5 (released)
 
 ## 1. What it is
 
@@ -172,6 +172,7 @@ Bug found by the owner's first real run on LOQ: "usb_driver could not be copied 
 | Released 0.2.3 on STRIX (Windows 11), downloaded from the release | Upgrade from 0.2.2 with `/SILENT /NORESTART /ANDROID=1`, app open: only the new setup window appeared, exit 0. usbipd-win reinstalled in place, one working virtual controller, four driver services running, firewall rules present. The app opens and responds. No USB device was shared |
 | 0.2.5 automated tests | 38/38 passed in the cloud session. New: same phone accepted after 9 min and refused after 11, other or unnamed device refused after 2 min; the simulated restart shows a steady "Waiting for device", uses no attempt and reconnects |
 | 0.2.5 build in the cloud session | Installer compiles (81,964,544 bytes). The app opens under Wine; Receive with the new badge and Settings render. Not run on Windows |
+| Released 0.2.5 on LOQ (Windows 11), built there from `82fa1cc`, SHA-256 `D6EDBD0B…7255D1` | Upgrade from 0.2.4 by click with Android tools on, administrator prompt accepted by the owner: exit 0. Four driver services running, one working virtual controller, three firewall rules, platform-tools 37.0.3, temporary files removed. The app opens and responds. No USB device was shared |
 | Released 0.2.4 on LOQ (Windows 11), built there from `14b1682`, SHA-256 `9EA332E4…837998` | Upgrade from 0.2.3 by click with Android tools on, administrator prompt accepted by the owner: every phase shown, "USB Relay is ready", exit 0, 65 s. Four driver services running, one working virtual controller, three firewall rules, platform-tools 37.0.3, temporary files removed. The app opens and responds |
 | 0.2.4 on a Windows 10 22H2 PC (19045), built there with `build.ps1 -SkipTests` from public commit `db7f544`, SHA-256 `465AAFA4…90C2D7` | First installation, by click, Android tools on: with Windows Firewall off, Install names the firewall and copies nothing. With it on, the whole installation takes 45 s and asks for a restart. Before that restart four driver services run, one virtual controller works, three firewall rules exist, platform-tools 37.0.3 and `Documents\usb_driver` are there. App opens and responds. Setup ran from an elevated process, so the administrator prompt was not part of this test |
 | First USB session between two real PCs, before the release: 0.2.4 on that Windows 10 PC as host (not restarted yet), 0.2.3 on LOQ as receiver | From the logs of both PCs: a phone in bootloader mode was shared, accepted after 6 s and confirmed by the USB/IP driver. Bulk commands and answers on endpoint 1 completed with status 0 in 55 to 120 ms. After 20 s the link ended on the host side, directly after a 10-byte command whose answer did not arrive (status -62). The phone probably restarted, but the logs do not prove it. The receiver could not attach again ("This USB port is not shared") and the port went back to the host. The exact commands and what the owner saw are not recorded |
@@ -208,6 +209,7 @@ Never commit identities, pairing codes, logs or downloaded binaries. Do not merg
 
 ## 8. Change log
 
+- **2027-01-01** — `v0.2.5` published on both repositories and the code merged to both `main` branches with the owner's approval. The public installer was downloaded without a login and its SHA-256 matched. Documentation only.
 - **2027-01-01** — Version 0.2.5: waits for a phone that restarts for several minutes, for example after an unlock (section 4c). Two checks of the retry limit follow the new number of attempts.
 - **2027-01-01** — `v0.2.4` published on both repositories and the code merged to both `main` branches with the owner's approval. The public installer was downloaded without a login and its SHA-256 `9EA332E4…837998` matched. Documentation only.
 - **2026-12-31** — 0.2.4 tested on LOQ (section 5) and uploaded as a draft release, built from `14b1682`, on both repositories. Both installers were downloaded again and their SHA-256 matched. Documentation only.

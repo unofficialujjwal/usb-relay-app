@@ -141,6 +141,7 @@ The allow rules are scoped to Radmin addresses in `26.0.0.0/8` and the relevant 
 | Upgrade to 0.2.1 on real PCs | Passed on two Windows 11 PCs (from 0.2.0 and from 0.1.1) |
 | Upgrade from 0.2.2 to 0.2.3 on real PCs | Passed on two Windows 11 PCs |
 | Upgrade from 0.2.3 to 0.2.4 on a real PC | Passed on Windows 11 |
+| Upgrade from 0.2.4 to 0.2.5 on a real PC | Passed on Windows 11 |
 | First installation on a real PC | Passed with 0.2.4 on Windows 10 22H2 |
 | Real USB sharing between two PCs | Short sessions with phones in fastboot mode worked; ADB, flashing and long sessions not tested |
 
